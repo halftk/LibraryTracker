@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import { reactive } from 'vue';
 import {
   getLibraryItems,
   addLibraryItem,
@@ -210,5 +211,36 @@ describe('localDb & backupService (Local-First)', () => {
     expect(restored.booksRestored).toBe(1);
     expect(await getLibraryItems()).toHaveLength(1);
     expect(await getBookLibraryItems()).toHaveLength(1);
+  });
+
+  it('handles Vue reactive Proxy objects without structuredClone errors', async () => {
+    const reactiveItems = reactive([
+      {
+        game_id: 405448,
+        title: 'Xenoblade Chronicles 3',
+        cover_url: null,
+        release_year: 2026,
+        genres: ['RPG', 'Adventure'],
+        developers: ['Monolith Soft'],
+        steam_appid: null,
+        coop_modes: null,
+        platform: 'Switch 2',
+        status: 'En curso' as const,
+        start_date: null,
+        finish_date: null,
+        playtime_hours: 0,
+        rating: 5,
+        notes: null,
+        lent_to: null,
+      },
+    ]);
+
+    const res = await executeRestore(reactiveItems, 'overwrite');
+    expect(res.added).toBe(1);
+
+    const stored = await getLibraryItems();
+    expect(stored).toHaveLength(1);
+    // Verify the stored object is deeply structuredClone-safe (no Proxy inside)
+    expect(() => structuredClone(stored[0])).not.toThrow();
   });
 });

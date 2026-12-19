@@ -162,11 +162,19 @@ function getAllFromStore<T>(db: IDBDatabase, storeName: string): Promise<T[]> {
   });
 }
 
+/**
+ * Elimina cualquier Proxy reactivo de Vue (u otros wrappers no clonables)
+ * para garantizar compatibilidad con el algoritmo Structured Clone de IndexedDB.
+ */
+function toPlainCloneable<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value));
+}
+
 function putInStore<T>(db: IDBDatabase, storeName: string, item: T): Promise<void> {
   return new Promise((resolve, reject) => {
     const tx = db.transaction(storeName, 'readwrite');
     const store = tx.objectStore(storeName);
-    store.put(item);
+    store.put(toPlainCloneable(item));
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
@@ -177,7 +185,7 @@ function bulkPutInStore<T>(db: IDBDatabase, storeName: string, items: T[]): Prom
     const tx = db.transaction(storeName, 'readwrite');
     const store = tx.objectStore(storeName);
     for (const item of items) {
-      store.put(item);
+      store.put(toPlainCloneable(item));
     }
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
