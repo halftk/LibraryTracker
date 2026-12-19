@@ -12,6 +12,22 @@ interface TwitchTokenResponse {
   token_type: string;
 }
 
+export interface CoopModes {
+  offlinecoop: boolean;
+  offlinecoopmax: number;
+  onlinecoop: boolean;
+  onlinecoopmax: number;
+  campaigncoop: boolean;
+}
+
+export interface IGDBMultiplayerMode {
+  offlinecoop?: boolean;
+  offlinecoopmax?: number;
+  onlinecoop?: boolean;
+  onlinecoopmax?: number;
+  campaigncoop?: boolean;
+}
+
 export interface IGDBGame {
   id: number;
   name: string;
@@ -23,6 +39,7 @@ export interface IGDBGame {
   summary?: string;
   external_games?: { category: number; uid: string }[];
   alternative_names?: { name: string; comment?: string }[];
+  multiplayer_modes?: IGDBMultiplayerMode[];
 }
 
 export interface IGDBGameFormatted {
@@ -35,6 +52,7 @@ export interface IGDBGameFormatted {
   platforms: string[];
   summary: string | null;
   steam_appid: number | null;
+  coop_modes: CoopModes | null;
 }
 
 async function getTwitchToken(): Promise<string> {
@@ -98,6 +116,29 @@ function formatCoverUrl(url?: string): string | null {
   return url.replace('//images.igdb.com/igdb/image/upload/t_thumb', 'https://images.igdb.com/igdb/image/upload/t_cover_big');
 }
 
+function formatCoopModes(modes?: IGDBMultiplayerMode[]): CoopModes | null {
+  if (!modes || modes.length === 0) return null;
+
+  const offlinecoop = modes.some((m) => Boolean(m.offlinecoop));
+  const onlinecoop = modes.some((m) => Boolean(m.onlinecoop));
+  const campaigncoop = modes.some((m) => Boolean(m.campaigncoop));
+
+  if (!offlinecoop && !onlinecoop && !campaigncoop) {
+    return null;
+  }
+
+  const offlinecoopmax = Math.max(0, ...modes.map((m) => m.offlinecoopmax || 0));
+  const onlinecoopmax = Math.max(0, ...modes.map((m) => m.onlinecoopmax || 0));
+
+  return {
+    offlinecoop,
+    offlinecoopmax,
+    onlinecoop,
+    onlinecoopmax,
+    campaigncoop,
+  };
+}
+
 function formatGame(game: IGDBGame, lang: 'es' | 'en' = 'es'): IGDBGameFormatted {
   const steamEntry = game.external_games?.find((eg) => eg.category === 1);
 
@@ -138,6 +179,7 @@ function formatGame(game: IGDBGame, lang: 'es' | 'en' = 'es'): IGDBGameFormatted
     platforms: game.platforms?.map((p) => p.abbreviation ?? p.name) ?? [],
     summary,
     steam_appid: steamEntry ? parseInt(steamEntry.uid, 10) : null,
+    coop_modes: formatCoopModes(game.multiplayer_modes),
   };
 }
 
@@ -146,7 +188,10 @@ const FIELDS_QUERY = `
          involved_companies.company.name, involved_companies.developer,
          platforms.name, platforms.abbreviation, summary,
          external_games.category, external_games.uid,
-         alternative_names.name, alternative_names.comment;
+         alternative_names.name, alternative_names.comment,
+         multiplayer_modes.offlinecoop, multiplayer_modes.offlinecoopmax,
+         multiplayer_modes.onlinecoop, multiplayer_modes.onlinecoopmax,
+         multiplayer_modes.campaigncoop;
 `;
 
 export async function searchGames(query: string, limit = 20, lang: 'es' | 'en' = 'es'): Promise<IGDBGameFormatted[]> {

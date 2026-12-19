@@ -27,10 +27,9 @@ TWITCH_CLIENT_ID="twitch_client_id"
 TWITCH_CLIENT_SECRET="twitch_client_secret"
 
 # -----------------------------------------------------------------------------
-# Configuración de Supabase
+# Configuración de Google Drive (Opcional — Copias de seguridad en appDataFolder)
 # -----------------------------------------------------------------------------
-PUBLIC_SUPABASE_URL="https://tu-proyecto.supabase.co"
-PUBLIC_SUPABASE_ANON_KEY="tu-anon-key-publica"
+PUBLIC_GOOGLE_CLIENT_ID="tu-google-client-id"
 ```
 
 > ⚠️ **IMPORTANTE**: El archivo `.env` nunca debe subirse al repositorio Git. Asegúrate de que esté incluido en `.gitignore`.

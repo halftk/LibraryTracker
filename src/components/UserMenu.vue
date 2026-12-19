@@ -2,7 +2,6 @@
   <div class="auth-menu">
     <!-- Botón Añadir Juego / Libro (Header) -->
     <button
-      v-if="user"
       class="btn-add-game-header"
       @click="openAddHeaderModal"
       :title="activeTab === 'books' ? 'Buscar y añadir libro a la biblioteca' : 'Buscar y añadir videojuego a la biblioteca'"
@@ -37,12 +36,11 @@
       </span>
     </button>
 
-    <!-- User is logged in -->
-    <div v-if="user" class="user-info" ref="menuRef">
-      <!-- Trigger: avatar + nombre -->
-      <button class="user-trigger" @click="menuOpen = !menuOpen" :aria-expanded="menuOpen">
-        <div class="user-avatar">{{ userInitial }}</div>
-        <span class="user-name">{{ userName }}</span>
+    <!-- Menú Local (Copias de seguridad / Google Drive / PWA) -->
+    <div class="user-info" ref="menuRef">
+      <button class="user-trigger" @click="menuOpen = !menuOpen" :aria-expanded="menuOpen" title="Datos, copias de seguridad e instalación">
+        <div class="user-avatar">💾</div>
+        <span class="user-name">Datos</span>
         <svg class="chevron" :class="{ rotated: menuOpen }" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
           <path d="m6 9 6 6 6-6"/>
         </svg>
@@ -51,136 +49,38 @@
       <!-- Dropdown menu -->
       <Transition name="dropdown">
         <div v-if="menuOpen" class="user-dropdown">
-          <!-- Header del menú -->
           <div class="dropdown-header">
-            <div class="dropdown-avatar">{{ userInitial }}</div>
+            <div class="dropdown-avatar">💾</div>
             <div class="dropdown-user-info">
-              <span class="dropdown-name">{{ userName }}</span>
-              <span class="dropdown-email">{{ user.email }}</span>
+              <span class="dropdown-name">Biblioteca Local</span>
+              <span class="dropdown-email">IndexedDB en este dispositivo</span>
             </div>
           </div>
 
           <div class="dropdown-divider"></div>
 
-          <!-- Acciones -->
           <button class="dropdown-item" @click="menuOpen = false; showImportExport = true">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
               <polyline points="17 8 12 3 7 8"/>
               <line x1="12" y1="3" x2="12" y2="15"/>
             </svg>
-            <span>Importar / Exportar datos</span>
+            <span>Importar / Exportar / Google Drive</span>
           </button>
 
-          <button class="dropdown-item" @click="handleInstallApp">
+          <button v-if="!isStandalone" class="dropdown-item" @click="handleInstallApp">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <rect x="5" y="2" width="14" height="20" rx="2" ry="2"/>
               <line x1="12" y1="18" x2="12.01" y2="18"/>
             </svg>
-            <span>Instalar App en tu dispositivo</span>
+            <span>{{ deferredPrompt ? 'Instalar App ahora' : 'Instalar App en tu dispositivo' }}</span>
           </button>
-
-          <div class="dropdown-divider"></div>
-
-          <button class="dropdown-item danger" @click="handleLogout">
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
-              <polyline points="16 17 21 12 16 7"/>
-              <line x1="21" y1="12" x2="9" y2="12"/>
-            </svg>
-            <span>Cerrar sesión</span>
-          </button>
-        </div>
-      </Transition>
-    </div>
-
-    <!-- User is not logged in -->
-    <div v-else class="auth-buttons">
-      <button class="btn-login" @click="showModal = true">
-        <span>👤</span> Iniciar Sesión / Registrarse
-      </button>
-    </div>
-
-    <!-- Auth Modal -->
-    <Teleport to="body">
-      <Transition name="fade">
-        <div v-if="showModal" class="modal-overlay" @click.self="showModal = false">
-          <div class="modal-card">
-            <button class="close-btn" @click="showModal = false">✕</button>
-
-            <!-- Estado exitoso de registro -->
-            <div v-if="registrationSuccess" class="registration-success">
-              <div class="success-icon">✉️</div>
-              <h3 class="success-title">¡Revisa tu email!</h3>
-              <p class="success-body">
-                Hemos enviado un enlace de confirmación a<br/>
-                <strong>{{ form.email }}</strong>
-              </p>
-              <button class="btn-primary" style="width:100%; margin-top:1.5rem;" @click="isLogin = true; registrationSuccess = false; errorMsg = ''">
-                Ir a Iniciar Sesión
-              </button>
-            </div>
-
-            <!-- Formulario de login / registro -->
-            <template v-else>
-              <h2 class="auth-title">
-                {{ isLogin ? 'Bienvenido de nuevo' : 'Crear Cuenta' }}
-              </h2>
-              <p class="auth-subtitle">
-                {{ isLogin ? 'Inicia sesión para guardar tu biblioteca en la nube.' : 'Regístrate para mantener tu biblioteca sincronizada.' }}
-              </p>
-
-              <form @submit.prevent="handleSubmit" class="auth-form">
-                <div v-if="!isLogin" class="form-group">
-                  <label class="form-label">Nombre de usuario</label>
-                  <input v-model="form.username" type="text" class="input-field" placeholder="ej. GamerPro" required />
-                </div>
-
-                <div class="form-group">
-                  <label class="form-label">Email</label>
-                  <input v-model="form.email" type="email" class="input-field" placeholder="tu@email.com" required />
-                </div>
-
-                <div class="form-group">
-                  <label class="form-label">Contraseña</label>
-                  <input v-model="form.password" type="password" class="input-field" placeholder="••••••••" required minlength="6" />
-                </div>
-
-                <div v-if="errorMsg" class="auth-error">
-                  ⚠️ {{ errorMsg }}
-                </div>
-
-                <button type="submit" class="btn-primary auth-submit" :disabled="loading">
-                  {{ loading ? 'Cargando...' : (isLogin ? 'Iniciar Sesión' : 'Registrarse') }}
-                </button>
-
-                <div class="auth-divider">
-                  <span>o continúa con</span>
-                </div>
-
-                <button type="button" class="btn-google-login" @click="handleGoogleLogin" :disabled="loading">
-                  <svg class="google-icon" width="18" height="18" viewBox="0 0 24 24">
-                    <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-                    <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-                    <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
-                    <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
-                  </svg>
-                  <span>Continuar con Google</span>
-                </button>
-              </form>
-
-              <div class="auth-toggle">
-                <span>{{ isLogin ? '¿No tienes cuenta?' : '¿Ya tienes cuenta?' }}</span>
-                <button class="toggle-btn" @click="isLogin = !isLogin; errorMsg = ''">
-                  {{ isLogin ? 'Regístrate aquí' : 'Inicia sesión' }}
-                </button>
-              </div>
-            </template>
+          <div v-else class="dropdown-item installed-info">
+            <span>✅ App instalada en este dispositivo</span>
           </div>
         </div>
       </Transition>
-
-    </Teleport>
+    </div>
 
     <!-- Modal Añadir Juego (Header) -->
     <Teleport to="body">
@@ -244,17 +144,13 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue';
-import { supabase } from '../lib/supabase';
-import type { User } from '@supabase/supabase-js';
+import { ref, onMounted, onUnmounted } from 'vue';
 import ImportExportModal from './ImportExportModal.vue';
 import GameSearch from './GameSearch.vue';
 import AddGameModal from './AddGameModal.vue';
 import BookSearch from './BookSearch.vue';
 import AddBookModal from './AddBookModal.vue';
 
-const user = ref<User | null>(null);
-const showModal = ref(false);
 const showImportExport = ref(false);
 const activeTab = ref<'games' | 'books'>('games');
 const showAddGameSearchModal = ref(false);
@@ -286,10 +182,6 @@ function updateActiveTab(tab?: string) {
   activeTab.value = current === 'books' ? 'books' : 'games';
 }
 
-const isLogin = ref(true);
-const loading = ref(false);
-const errorMsg = ref('');
-const registrationSuccess = ref(false);
 const menuOpen = ref(false);
 const menuRef = ref<HTMLElement | null>(null);
 const currentLang = ref<'es' | 'en'>('es');
@@ -320,100 +212,6 @@ function toggleLang() {
   window.dispatchEvent(new CustomEvent('lang-changed', { detail: currentLang.value }));
 }
 
-const form = ref({
-  username: '',
-  email: '',
-  password: '',
-});
-
-const userName = computed(() => {
-  if (!user.value) return '';
-  return user.value.user_metadata?.username || user.value.email?.split('@')[0] || 'Usuario';
-});
-
-const userInitial = computed(() => {
-  return userName.value.charAt(0).toUpperCase();
-});
-
-async function checkUser() {
-  const { data } = await supabase.auth.getUser();
-  user.value = data.user;
-}
-
-async function handleSubmit() {
-  errorMsg.value = '';
-  registrationSuccess.value = false;
-  loading.value = true;
-
-
-  try {
-    if (isLogin.value) {
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email: form.value.email,
-        password: form.value.password,
-      });
-
-      if (error) throw error;
-      user.value = data.user;
-      showModal.value = false;
-      window.location.reload(); // Recargar para sincronizar la biblioteca
-    } else {
-      const { data, error } = await supabase.auth.signUp({
-        email: form.value.email,
-        password: form.value.password,
-        options: {
-          data: {
-            username: form.value.username,
-          },
-        },
-      });
-
-      if (error) throw error;
-      
-      if (data.session) {
-        user.value = data.user;
-        showModal.value = false;
-        window.location.reload();
-      } else {
-        registrationSuccess.value = true;
-      }
-    }
-  } catch (err: any) {
-    console.error('Auth error:', err);
-    errorMsg.value = err.message || 'Ocurrió un error al procesar la solicitud.';
-  } finally {
-    loading.value = false;
-  }
-}
-
-async function handleGoogleLogin() {
-  errorMsg.value = '';
-  loading.value = true;
-  try {
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: {
-        redirectTo: typeof window !== 'undefined' ? window.location.origin : undefined,
-        queryParams: {
-          access_type: 'offline',
-          prompt: 'consent',
-        },
-      },
-    });
-    if (error) throw error;
-  } catch (err: any) {
-    errorMsg.value = err.message || 'Error al iniciar sesión con Google.';
-    loading.value = false;
-  }
-}
-
-async function handleLogout() {
-  menuOpen.value = false;
-  await supabase.auth.signOut();
-  user.value = null;
-  window.location.reload();
-}
-
 // Cerrar el menú al clicar fuera
 function handleClickOutside(e: MouseEvent) {
   if (menuRef.value && !menuRef.value.contains(e.target as Node)) {
@@ -422,20 +220,39 @@ function handleClickOutside(e: MouseEvent) {
 }
 
 const deferredPrompt = ref<any>(null);
+const isStandalone = ref(false);
 
-function handleInstallApp() {
+function syncDeferredPrompt() {
+  if (typeof window !== 'undefined' && (window as any).__deferredInstallPrompt) {
+    deferredPrompt.value = (window as any).__deferredInstallPrompt;
+  }
+}
+
+async function handleInstallApp() {
   menuOpen.value = false;
+  syncDeferredPrompt();
+
   if (deferredPrompt.value) {
-    deferredPrompt.value.prompt();
-    deferredPrompt.value.userChoice.then(() => {
+    try {
+      await deferredPrompt.value.prompt();
+      const choice = await deferredPrompt.value.userChoice;
+      if (choice?.outcome === 'accepted') {
+        isStandalone.value = true;
+      }
+    } catch (err) {
+      console.warn('Install prompt error:', err);
+    } finally {
       deferredPrompt.value = null;
-    });
+      if (typeof window !== 'undefined') {
+        (window as any).__deferredInstallPrompt = null;
+      }
+    }
   } else {
     const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent) && !(window as any).MSStream;
     if (isIos) {
       alert('📱 Para instalar en tu iPhone / iPad:\n\n1. Toca el botón "Compartir" de Safari (icono de la flecha ⬆️ en la barra inferior).\n2. Selecciona "Añadir a la pantalla de inicio" 📲');
     } else {
-      alert('📱 Para instalar esta aplicación:\n\nAbre el menú de tu navegador (3 puntos arriba a la derecha) y pulsa en "Instalar aplicación" o "Añadir a la pantalla de inicio".');
+      alert('📱 Para instalar esta aplicación:\n\nAbre el menú de tu navegador (icono ⋮ o ⊕ en la barra de direcciones) y pulsa en "Instalar LibraryTracker" o "Añadir a la pantalla de inicio".');
     }
   }
 }
@@ -443,6 +260,14 @@ function handleInstallApp() {
 function handleBeforeInstallPrompt(e: Event) {
   e.preventDefault();
   deferredPrompt.value = e;
+  if (typeof window !== 'undefined') {
+    (window as any).__deferredInstallPrompt = e;
+  }
+}
+
+function handlePwaInstalled() {
+  deferredPrompt.value = null;
+  isStandalone.value = true;
 }
 
 function handleTabChange(e: any) {
@@ -455,19 +280,27 @@ function handleTabChange(e: any) {
 
 onMounted(() => {
   initLang();
-  checkUser();
   updateActiveTab();
-  supabase.auth.onAuthStateChange((_event, session) => {
-    user.value = session?.user ?? null;
-  });
+  syncDeferredPrompt();
+
+  if (typeof window !== 'undefined') {
+    isStandalone.value =
+      window.matchMedia?.('(display-mode: standalone)').matches ||
+      (window.navigator as any).standalone === true;
+  }
+
   document.addEventListener('click', handleClickOutside);
   window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+  window.addEventListener('pwa-install-available', syncDeferredPrompt);
+  window.addEventListener('pwa-installed', handlePwaInstalled);
   window.addEventListener('active-tab-changed', handleTabChange);
 });
 
 onUnmounted(() => {
   document.removeEventListener('click', handleClickOutside);
   window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+  window.removeEventListener('pwa-install-available', syncDeferredPrompt);
+  window.removeEventListener('pwa-installed', handlePwaInstalled);
   window.removeEventListener('active-tab-changed', handleTabChange);
 });
 </script>

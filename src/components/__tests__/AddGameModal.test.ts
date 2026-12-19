@@ -2,30 +2,15 @@ import { describe, it, expect, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import AddGameModal from '../AddGameModal.vue';
 
-// Mock Supabase & Google Drive helpers
-vi.mock('../../lib/supabase', () => {
-  const chain = {
-    select: vi.fn().mockReturnThis(),
-    eq: vi.fn().mockReturnThis(),
-    neq: vi.fn().mockReturnThis(),
-    order: vi.fn().mockResolvedValue({ data: [] }),
-    then: (resolve: any) => resolve({ data: [] }),
-  };
-
-  return {
-    supabase: {
-      auth: {
-        getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'user-123' } } }),
-      },
-      from: vi.fn().mockReturnValue(chain),
-    },
-    addLibraryItemToDB: vi.fn().mockResolvedValue({ id: 'item-1' }),
-    updateLibraryItemInDB: vi.fn().mockResolvedValue({ id: 'item-1' }),
-  };
-});
+// Mock localDb & Google Drive helpers
+vi.mock('../../lib/localDb', () => ({
+  getLibraryItems: vi.fn().mockResolvedValue([]),
+  addLibraryItem: vi.fn().mockResolvedValue({ id: 'item-1' }),
+  updateLibraryItem: vi.fn().mockResolvedValue({ id: 'item-1' }),
+}));
 
 vi.mock('../../lib/googleDrive', () => ({
-  triggerAutoDriveBackupIfEnabled: vi.fn(),
+  triggerAutoDriveBackupIfEnabled: vi.fn().mockResolvedValue(undefined),
 }));
 
 describe('AddGameModal.vue', () => {

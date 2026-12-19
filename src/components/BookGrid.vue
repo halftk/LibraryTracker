@@ -216,8 +216,8 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
-import { supabase, getBookLibraryItems, deleteBookLibraryItemFromDB } from '../lib/supabase';
-import type { User } from '@supabase/supabase-js';
+import { getBookLibraryItems, deleteBookLibraryItem } from '../lib/localDb';
+import { triggerAutoDriveBackupIfEnabled } from '../lib/googleDrive';
 import AddBookModal from './AddBookModal.vue';
 
 interface BookLibraryItem {
@@ -252,7 +252,6 @@ const localSearch = ref('');
 const selectedFormat = ref('all');
 const sortBy = ref('recent');
 const sortOrder = ref<'asc' | 'desc'>('desc');
-const currentUser = ref<User | null>(null);
 const loading = ref(true);
 const editingItem = ref<any>(null);
 
@@ -376,39 +375,32 @@ const displayedItems = computed(() => filteredItems.value);
 async function loadItems() {
   loading.value = true;
   try {
-    const { data: { user } } = await supabase.auth.getUser();
-    currentUser.value = user;
-
-    if (user) {
-      const dbItems = await getBookLibraryItems(user.id);
-      items.value = dbItems.map(i => ({
-        id: i.id,
-        book: {
-          id: i.book?.id ?? i.book_id,
-          title: i.book?.title ?? 'Libro sin título',
-          authors: i.book?.authors ?? [],
-          cover_url: i.book?.cover_url ?? null,
-          published_year: i.book?.published_year ?? null,
-          publisher: i.book?.publisher ?? null,
-          page_count: i.book?.page_count ?? null,
-          categories: i.book?.categories ?? [],
-          isbn: i.book?.isbn ?? null,
-          description: i.book?.description ?? null,
-        },
-        format: i.format,
-        status: i.status,
-        start_date: i.start_date,
-        finish_date: i.finish_date,
-        current_page: i.current_page || 0,
-        total_pages: i.total_pages || 0,
-        rating: i.rating,
-        lent_to: i.lent_to,
-        notes: i.notes,
-        created_at: i.created_at,
-      }));
-    } else {
-      items.value = JSON.parse(localStorage.getItem('bookLibraryItems') || '[]');
-    }
+    const dbItems = await getBookLibraryItems();
+    items.value = dbItems.map(i => ({
+      id: i.id,
+      book: {
+        id: i.book?.id ?? i.book_id,
+        title: i.book?.title ?? 'Libro sin título',
+        authors: i.book?.authors ?? [],
+        cover_url: i.book?.cover_url ?? null,
+        published_year: i.book?.published_year ?? null,
+        publisher: i.book?.publisher ?? null,
+        page_count: i.book?.page_count ?? null,
+        categories: i.book?.categories ?? [],
+        isbn: i.book?.isbn ?? null,
+        description: i.book?.description ?? null,
+      },
+      format: i.format,
+      status: i.status,
+      start_date: i.start_date,
+      finish_date: i.finish_date,
+      current_page: i.current_page || 0,
+      total_pages: i.total_pages || 0,
+      rating: i.rating,
+      lent_to: i.lent_to,
+      notes: i.notes,
+      created_at: i.created_at,
+    }));
   } catch (err) {
     console.error('Error loading book library:', err);
     items.value = [];
@@ -426,13 +418,10 @@ async function deleteItem(id: string) {
     }
   }
   try {
-    if (currentUser.value) {
-      await deleteBookLibraryItemFromDB(id);
-    } else {
-      const updated = items.value.filter(i => i.id !== id);
-      localStorage.setItem('bookLibraryItems', JSON.stringify(updated));
-    }
+    await deleteBookLibraryItem(id);
     items.value = items.value.filter(i => i.id !== id);
+    triggerAutoDriveBackupIfEnabled().catch(() => {});
+    window.dispatchEvent(new CustomEvent('library-updated'));
   } catch (err) {
     console.error('Error deleting book item:', err);
   }

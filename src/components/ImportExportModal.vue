@@ -555,7 +555,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue';
-import { supabase, getLibraryItems, addLibraryItemToDB, updateLibraryItemInDB, clearUserLibraryInDB } from '../lib/supabase';
+import { getLibraryItems, getBookLibraryItems, addLibraryItem, updateLibraryItem, clearLibrary } from '../lib/localDb';
 import {
   createBackupPayload,
   validateBackupPayload,
@@ -751,9 +751,8 @@ async function handleUploadToDrive() {
     if (!token) {
       token = await requestGoogleDriveAccess();
     }
-    const { data: { user } } = await supabase.auth.getUser();
-    const currentItems = await getLibraryItems(user?.id || '');
-    const payload = await createBackupPayload(user?.id, currentItems);
+    const [currentItems, currentBooks] = await Promise.all([getLibraryItems(), getBookLibraryItems()]);
+    const payload = await createBackupPayload(currentItems, currentBooks);
 
     await uploadDriveBackup(token, payload);
     lastBackupDate.value = getLastBackupTimestamp();
@@ -874,11 +873,12 @@ async function processParsedJSON(rawObj: any) {
   fileType.value = 'json';
 
   // Calculate Diff View
-  const { data: { user } } = await supabase.auth.getUser();
-  if (user) {
-    const currentItems = await getLibraryItems(user.id);
-    diffSummary.value = calculateBackupDiff(currentItems, validation.payload.items);
-  }
+  const currentItems = await getLibraryItems();
+  diffSummary.value = calculateBackupDiff(
+    currentItems,
+    validation.payload.items,
+    validation.payload.books || []
+  );
 
   parsedRows.value = validation.payload.items.map(item => ({
     title: item.title,
@@ -916,14 +916,11 @@ async function runJsonRestore() {
   updatedCount.value = 0;
 
   try {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) throw new Error('Sesión expirada.');
-
     const res = await executeRestore(
-      user.id,
       jsonBackupPayload.value.items,
       restoreMode.value,
-      diffSummary.value || undefined
+      diffSummary.value || undefined,
+      jsonBackupPayload.value.books || []
     );
 
     importedCount.value = res.added;
@@ -1184,29 +1181,26 @@ async function retryMatch(i: number) {
 async function goToConfirmStep() {
   checkingDuplicates.value = true;
   try {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (user) {
-      const existingItems = await getLibraryItems(user.id);
-      const map = new Map<string, string>();
-      existingItems.forEach(item => {
-        const gameId = item.game_id || item.game?.id;
-        if (gameId) {
-          map.set(`${gameId}_${item.platform.toLowerCase().trim()}`, item.id);
-        }
-      });
+    const existingItems = await getLibraryItems();
+    const map = new Map<string, string>();
+    existingItems.forEach(item => {
+      const gameId = item.game_id || item.game?.id;
+      if (gameId) {
+        map.set(`${gameId}_${item.platform.toLowerCase().trim()}`, item.id);
+      }
+    });
 
-      matches.value.forEach(m => {
-        if (m.selected) {
-          const key = `${m.selected.igdb_id}_${m.row.platform.toLowerCase().trim()}`;
-          if (map.has(key)) {
-            m.existingId = map.get(key);
-            m.conflictAction = globalConflictAction.value;
-          } else {
-            m.existingId = null;
-          }
+    matches.value.forEach(m => {
+      if (m.selected) {
+        const key = `${m.selected.igdb_id}_${m.row.platform.toLowerCase().trim()}`;
+        if (map.has(key)) {
+          m.existingId = map.get(key);
+          m.conflictAction = globalConflictAction.value;
+        } else {
+          m.existingId = null;
         }
-      });
-    }
+      }
+    });
   } finally {
     checkingDuplicates.value = false;
     importStep.value = 2;
@@ -1224,11 +1218,8 @@ async function handleClearLibrary() {
   if (!confirm('¿Seguro que deseas eliminar TODOS los juegos de tu biblioteca para volver a importar desde cero?')) return;
   clearingLibrary.value = true;
   try {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (user) {
-      await clearUserLibraryInDB(user.id);
-      await goToConfirmStep();
-    }
+    await clearLibrary();
+    await goToConfirmStep();
   } finally {
     clearingLibrary.value = false;
   }
@@ -1239,9 +1230,6 @@ async function runImport() {
   importError.value = '';
   importedCount.value = 0;
   updatedCount.value = 0;
-
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) { importError.value = 'Sesión expirada.'; importing.value = false; return; }
 
   for (const m of validMatches.value) {
     processedCount.value++;
@@ -1259,13 +1247,13 @@ async function runImport() {
 
     if (m.existingId) {
       if (m.conflictAction === 'overwrite') {
-        await updateLibraryItemInDB(m.existingId, itemData);
+        await updateLibraryItem(m.existingId, itemData);
         updatedCount.value++;
       } else {
         skippedDuplicates.value++;
       }
     } else {
-      await addLibraryItemToDB(user.id, {
+      await addLibraryItem({
         id: game.igdb_id,
         title: game.title,
         cover_url: game.cover_url,
@@ -1290,10 +1278,8 @@ function handleDone() {
 async function exportJSON() {
   exporting.value = 'json';
   try {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
-    const items = await getLibraryItems(user.id);
-    const payload = await createBackupPayload(user.id, items);
+    const [items, books] = await Promise.all([getLibraryItems(), getBookLibraryItems()]);
+    const payload = await createBackupPayload(items, books);
     const jsonStr = JSON.stringify(payload, null, 2);
     downloadBlob(jsonStr, `librarytracker-backup-${today()}.json`, 'application/json');
 
@@ -1308,9 +1294,7 @@ async function exportJSON() {
 async function exportCSV() {
   exporting.value = 'csv';
   try {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
-    const items = await getLibraryItems(user.id);
+    const items = await getLibraryItems();
     const header = 'Titulo;Plataforma;Estado;Fecha Inicio;Fecha Fin;Puntuacion;Horas;Notas';
     const rows = items.map(i => [
       csvEscape(i.game?.title),

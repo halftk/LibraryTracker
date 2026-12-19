@@ -2,15 +2,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import LibraryGrid from '../LibraryGrid.vue';
 
-// Mock Supabase
-vi.mock('../../lib/supabase', () => ({
-  supabase: {
-    auth: {
-      getUser: vi.fn().mockResolvedValue({ data: { user: null } }),
-    },
-  },
-  getLibraryItems: vi.fn().mockResolvedValue([]),
-  deleteLibraryItemFromDB: vi.fn().mockResolvedValue(true),
+// Mock Google Drive
+vi.mock('../../lib/googleDrive', () => ({
+  triggerAutoDriveBackupIfEnabled: vi.fn().mockResolvedValue(undefined),
 }));
 
 describe('LibraryGrid.vue', () => {
@@ -309,6 +303,126 @@ describe('LibraryGrid.vue', () => {
     const header = wrapper.find('.box-art-header.header-wii');
     expect(header.exists()).toBe(true);
     expect(header.find('.wii-banner-logo').exists()).toBe(true);
+  });
+
+  it('renders co-op badges and filters games by co-op mode', async () => {
+    const coopItems = [
+      {
+        id: 'coop-1',
+        game: {
+          igdb_id: 301,
+          title: 'It Takes Two',
+          cover_url: null,
+          release_year: 2021,
+          genres: ['Adventure'],
+          developers: ['Hazelight'],
+          steam_appid: null,
+          coop_modes: {
+            offlinecoop: true,
+            offlinecoopmax: 2,
+            onlinecoop: true,
+            onlinecoopmax: 2,
+            campaigncoop: true,
+          },
+        },
+        platform: 'PC',
+        status: 'Jugado',
+        start_date: null,
+        finish_date: '2024-05-01',
+        playtime_hours: 14,
+        rating: 5,
+        lent_to: null,
+        notes: null,
+        created_at: '2024-05-01T00:00:00Z',
+      },
+      {
+        id: 'coop-2',
+        game: {
+          igdb_id: 302,
+          title: 'Helldivers 2',
+          cover_url: null,
+          release_year: 2024,
+          genres: ['Shooter'],
+          developers: ['Arrowhead'],
+          steam_appid: null,
+          coop_modes: {
+            offlinecoop: false,
+            offlinecoopmax: 0,
+            onlinecoop: true,
+            onlinecoopmax: 4,
+            campaigncoop: false,
+          },
+        },
+        platform: 'PS5',
+        status: 'En curso',
+        start_date: null,
+        finish_date: null,
+        playtime_hours: 20,
+        rating: null,
+        lent_to: null,
+        notes: null,
+        created_at: '2024-06-01T00:00:00Z',
+      },
+      {
+        id: 'solo-1',
+        game: {
+          igdb_id: 303,
+          title: 'Hollow Knight',
+          cover_url: null,
+          release_year: 2017,
+          genres: ['Metroidvania'],
+          developers: ['Team Cherry'],
+          steam_appid: null,
+          coop_modes: null,
+        },
+        platform: 'PC',
+        status: 'Jugado',
+        start_date: null,
+        finish_date: '2023-01-10',
+        playtime_hours: 40,
+        rating: 5,
+        lent_to: null,
+        notes: null,
+        created_at: '2023-01-10T00:00:00Z',
+      },
+    ];
+    localStorage.setItem('libraryItems', JSON.stringify(coopItems));
+
+    const wrapper = mountGrid();
+    await flushPromises();
+
+    // Verify badges rendered
+    expect(wrapper.text()).toContain('Co-Op Local (2)');
+    expect(wrapper.text()).toContain('Co-Op Online (4)');
+    expect(wrapper.text()).toContain('Campaña Co-Op');
+
+    const coopSelect = wrapper.find('.filter-coop');
+    expect(coopSelect.exists()).toBe(true);
+
+    // Filter by any co-op -> excludes Hollow Knight
+    await coopSelect.setValue('any');
+    await flushPromises();
+    expect(wrapper.text()).toContain('It Takes Two');
+    expect(wrapper.text()).toContain('Helldivers 2');
+    expect(wrapper.text()).not.toContain('Hollow Knight');
+
+    // Filter by local co-op -> only It Takes Two
+    await coopSelect.setValue('offline');
+    await flushPromises();
+    expect(wrapper.text()).toContain('It Takes Two');
+    expect(wrapper.text()).not.toContain('Helldivers 2');
+
+    // Filter by online co-op -> It Takes Two & Helldivers 2
+    await coopSelect.setValue('online');
+    await flushPromises();
+    expect(wrapper.text()).toContain('It Takes Two');
+    expect(wrapper.text()).toContain('Helldivers 2');
+
+    // Filter by campaign co-op -> only It Takes Two
+    await coopSelect.setValue('campaign');
+    await flushPromises();
+    expect(wrapper.text()).toContain('It Takes Two');
+    expect(wrapper.text()).not.toContain('Helldivers 2');
   });
 });
 

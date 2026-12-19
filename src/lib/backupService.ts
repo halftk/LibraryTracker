@@ -1,19 +1,34 @@
 /**
- * Backup & Restore Service — Core engine for LibraryTracker
- * Handles JSON Backup creation with SHA-256 integrity checksum,
- * backup structure validation, diff calculation, and restoration logic.
+ * Backup & Restore Service — Core engine for LibraryTracker (Local-First)
+ * Handles JSON Backup creation (v2: Games + Books, compatible with v1 Games-only)
+ * with SHA-256 integrity checksum, structure validation, diff calculation,
+ * and restoration directly into local IndexedDB.
  */
 
-import type { DBLibraryItem, DBGame } from './supabase';
-import { supabase, upsertGameSnapshot, clearUserLibraryInDB } from './supabase';
+import type {
+  DBLibraryItem,
+  DBBookLibraryItem,
+  CoopModes,
+  GameStatus,
+  BookStatus,
+} from './localDb';
+import {
+  getLibraryItems,
+  clearLibrary,
+  bulkPutLibraryItems,
+  getBookLibraryItems,
+  clearBookLibrary,
+  bulkPutBookLibraryItems,
+} from './localDb';
 
 export interface BackupPayload {
-  version: 1;
+  version: 1 | 2;
   app: 'LibraryTracker';
   exported_at: string;
   item_count: number;
-  user_id?: string;
+  book_count?: number;
   items: BackupItem[];
+  books?: BookBackupItem[];
   checksum: string;
 }
 
@@ -25,11 +40,34 @@ export interface BackupItem {
   genres: string[];
   developers: string[];
   steam_appid: number | null;
+  coop_modes?: CoopModes | null;
   platform: string;
-  status: 'Pendiente' | 'En curso' | 'Jugado' | 'Abandonado' | 'Prestado';
+  status: GameStatus;
   start_date: string | null;
   finish_date: string | null;
   playtime_hours: number;
+  rating: number | null;
+  notes: string | null;
+  lent_to: string | null;
+}
+
+export interface BookBackupItem {
+  book_id: string;
+  title: string;
+  authors: string[];
+  cover_url: string | null;
+  published_year: number | null;
+  publisher: string | null;
+  page_count: number | null;
+  categories: string[];
+  isbn: string | null;
+  description: string | null;
+  format: string;
+  status: BookStatus;
+  start_date: string | null;
+  finish_date: string | null;
+  current_page: number;
+  total_pages: number;
   rating: number | null;
   notes: string | null;
   lent_to: string | null;
@@ -40,6 +78,14 @@ export interface DiffSummary {
   toAdd: BackupItem[];
   toUpdate: { backupItem: BackupItem; existingId: string }[];
   unchangedCount: number;
+  totalBackupBooks?: number;
+}
+
+function generateId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `lt_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
 /**
@@ -54,11 +100,11 @@ export async function computeSHA256(text: string): Promise<string> {
 }
 
 /**
- * Crea un objeto BackupPayload completo con su checksum SHA-256
+ * Crea un objeto BackupPayload v2 completo (videojuegos + libros) con checksum SHA-256
  */
 export async function createBackupPayload(
-  userId: string | undefined,
-  libraryItems: DBLibraryItem[]
+  libraryItems: DBLibraryItem[],
+  bookItems: DBBookLibraryItem[] = []
 ): Promise<BackupPayload> {
   const items: BackupItem[] = libraryItems.map((item) => ({
     game_id: item.game_id,
@@ -68,6 +114,7 @@ export async function createBackupPayload(
     genres: item.game?.genres || [],
     developers: item.game?.developers || [],
     steam_appid: item.game?.steam_appid || null,
+    coop_modes: item.game?.coop_modes || null,
     platform: item.platform || 'PC',
     status: item.status || 'Pendiente',
     start_date: item.start_date || null,
@@ -78,22 +125,45 @@ export async function createBackupPayload(
     lent_to: item.lent_to || null,
   }));
 
-  const serializedContent = JSON.stringify(items);
+  const books: BookBackupItem[] = bookItems.map((b) => ({
+    book_id: b.book_id,
+    title: b.book?.title || 'Libro desconocido',
+    authors: b.book?.authors || [],
+    cover_url: b.book?.cover_url || null,
+    published_year: b.book?.published_year || null,
+    publisher: b.book?.publisher || null,
+    page_count: b.book?.page_count || null,
+    categories: b.book?.categories || [],
+    isbn: b.book?.isbn || null,
+    description: b.book?.description || null,
+    format: b.format || 'Físico',
+    status: b.status || 'Pendiente',
+    start_date: b.start_date || null,
+    finish_date: b.finish_date || null,
+    current_page: b.current_page || 0,
+    total_pages: b.total_pages || 0,
+    rating: b.rating ?? null,
+    notes: b.notes || null,
+    lent_to: b.lent_to || null,
+  }));
+
+  const serializedContent = JSON.stringify({ items, books });
   const checksum = await computeSHA256(serializedContent);
 
   return {
-    version: 1,
+    version: 2,
     app: 'LibraryTracker',
     exported_at: new Date().toISOString(),
     item_count: items.length,
-    user_id: userId,
+    book_count: books.length,
     items,
+    books,
     checksum,
   };
 }
 
 /**
- * Valida la estructura e integridad (SHA-256) de un objeto JSON cargado
+ * Valida la estructura e integridad (SHA-256) de un objeto JSON cargado (v1 o v2)
  */
 export async function validateBackupPayload(
   payload: any
@@ -106,19 +176,21 @@ export async function validateBackupPayload(
     return { valid: false, error: 'El formato del archivo no corresponde a LibraryTracker.' };
   }
 
-  // Compatibilidad con formato array raw legacy o formato BackupPayload estructurado
   let items: BackupItem[] = [];
-  let checksum: string | undefined = payload.checksum;
+  let books: BookBackupItem[] = [];
+  const checksum: string | undefined = payload.checksum;
 
   if (Array.isArray(payload)) {
     items = payload;
   } else if (Array.isArray(payload.items)) {
     items = payload.items;
+    if (Array.isArray(payload.books)) {
+      books = payload.books;
+    }
   } else {
     return { valid: false, error: 'No se encontraron juegos válidos en el archivo de copia.' };
   }
 
-  // Validar campos mínimos de cada item
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
     if (!item.title || !item.game_id) {
@@ -126,41 +198,55 @@ export async function validateBackupPayload(
     }
   }
 
-  // Si tiene checksum, verificarlo
+  // Verificar checksum según versión (v2 usa { items, books }; v1 usa items)
   if (checksum) {
-    const serializedContent = JSON.stringify(items);
-    const calculated = await computeSHA256(serializedContent);
+    const isV2 = payload.version === 2;
+    const expectedRaw = isV2 ? JSON.stringify({ items, books }) : JSON.stringify(items);
+    const calculated = await computeSHA256(expectedRaw);
     if (calculated !== checksum) {
-      return {
-        valid: false,
-        error: 'Error de integridad: El checksum SHA-256 no coincide (el archivo puede estar alterado o corrupto).',
-      };
+      // Fallback por si un v1 se guardó sin version o viceversa
+      const altCalculated = await computeSHA256(
+        isV2 ? JSON.stringify(items) : JSON.stringify({ items, books })
+      );
+      if (altCalculated !== checksum) {
+        return {
+          valid: false,
+          error:
+            'Error de integridad: El checksum SHA-256 no coincide (el archivo puede estar alterado o corrupto).',
+        };
+      }
     }
   }
 
   const cleanPayload: BackupPayload = {
-    version: 1,
+    version: payload.version === 2 ? 2 : 1,
     app: 'LibraryTracker',
     exported_at: payload.exported_at || new Date().toISOString(),
     item_count: items.length,
-    user_id: payload.user_id,
+    book_count: books.length,
     items,
-    checksum: checksum || (await computeSHA256(JSON.stringify(items))),
+    books,
+    checksum: checksum || (await computeSHA256(JSON.stringify({ items, books }))),
   };
 
   return { valid: true, payload: cleanPayload };
 }
 
+function getGameMatchKey(gameId: number, platform: string, finishDate: string | null): string {
+  return `${gameId}_${(platform || 'PC').toLowerCase()}_${finishDate || ''}`;
+}
+
 /**
- * Calcula la diferencia entre la biblioteca actual y los elementos del backup
+ * Calcula la diferencia entre la biblioteca local actual y los elementos del backup
  */
 export function calculateBackupDiff(
   currentItems: DBLibraryItem[],
-  backupItems: BackupItem[]
+  backupItems: BackupItem[],
+  backupBooks: BookBackupItem[] = []
 ): DiffSummary {
   const currentMap = new Map<string, DBLibraryItem>();
   for (const item of currentItems) {
-    const key = `${item.game_id}_${item.platform.toLowerCase()}`;
+    const key = getGameMatchKey(item.game_id, item.platform, item.finish_date);
     currentMap.set(key, item);
   }
 
@@ -169,13 +255,12 @@ export function calculateBackupDiff(
   let unchangedCount = 0;
 
   for (const bItem of backupItems) {
-    const key = `${bItem.game_id}_${bItem.platform.toLowerCase()}`;
+    const key = getGameMatchKey(bItem.game_id, bItem.platform, bItem.finish_date);
     const existing = currentMap.get(key);
 
     if (!existing) {
       toAdd.push(bItem);
     } else {
-      // Verificar si hay diferencias relevantes
       const hasChanges =
         existing.status !== bItem.status ||
         existing.rating !== bItem.rating ||
@@ -198,125 +283,138 @@ export function calculateBackupDiff(
     toAdd,
     toUpdate,
     unchangedCount,
+    totalBackupBooks: backupBooks.length,
+  };
+}
+
+function backupItemToDBItem(bItem: BackupItem, existingId?: string, createdAt?: string): DBLibraryItem {
+  const now = new Date().toISOString();
+  return {
+    id: existingId || generateId(),
+    game_id: bItem.game_id,
+    platform: bItem.platform || 'PC',
+    status: bItem.status || 'Pendiente',
+    start_date: bItem.start_date || null,
+    finish_date: bItem.finish_date || null,
+    playtime_hours: bItem.playtime_hours || 0,
+    rating: bItem.rating ?? null,
+    notes: bItem.notes || null,
+    lent_to: bItem.lent_to || null,
+    created_at: createdAt || now,
+    updated_at: now,
+    game: {
+      id: bItem.game_id,
+      title: bItem.title,
+      cover_url: bItem.cover_url || null,
+      release_year: bItem.release_year || null,
+      genres: bItem.genres || [],
+      developers: bItem.developers || [],
+      steam_appid: bItem.steam_appid || null,
+      coop_modes: bItem.coop_modes || null,
+    },
+  };
+}
+
+function bookBackupItemToDBBookItem(b: BookBackupItem, existingId?: string, createdAt?: string): DBBookLibraryItem {
+  const now = new Date().toISOString();
+  return {
+    id: existingId || generateId(),
+    book_id: b.book_id,
+    format: b.format || 'Físico',
+    status: b.status || 'Pendiente',
+    start_date: b.start_date || null,
+    finish_date: b.finish_date || null,
+    current_page: b.current_page || 0,
+    total_pages: b.total_pages || 0,
+    rating: b.rating ?? null,
+    notes: b.notes || null,
+    lent_to: b.lent_to || null,
+    created_at: createdAt || now,
+    updated_at: now,
+    book: {
+      id: b.book_id,
+      title: b.title,
+      authors: b.authors || [],
+      cover_url: b.cover_url || null,
+      published_year: b.published_year || null,
+      publisher: b.publisher || null,
+      page_count: b.page_count || null,
+      categories: b.categories || [],
+      isbn: b.isbn || null,
+      description: b.description || null,
+    },
   };
 }
 
 /**
- * Ejecuta el proceso de restauración en Supabase
+ * Ejecuta el proceso de restauración en la base de datos local (IndexedDB)
  */
 export async function executeRestore(
-  userId: string,
   backupItems: BackupItem[],
   mode: 'merge' | 'overwrite',
-  diff?: DiffSummary
-): Promise<{ added: number; updated: number; cleared: boolean }> {
+  diff?: DiffSummary,
+  backupBooks: BookBackupItem[] = []
+): Promise<{ added: number; updated: number; cleared: boolean; booksRestored: number }> {
   let added = 0;
   let updated = 0;
   let cleared = false;
+  let booksRestored = 0;
 
   if (mode === 'overwrite') {
-    await clearUserLibraryInDB(userId);
+    await clearLibrary();
     cleared = true;
-  }
+    const dbItems = backupItems.map((bItem) => backupItemToDBItem(bItem));
+    await bulkPutLibraryItems(dbItems);
+    added = dbItems.length;
 
-  // Insertar/actualizar metadatos de juegos en public.games
-  const uniqueGamesMap = new Map<number, DBGame>();
-  for (const item of backupItems) {
-    if (!uniqueGamesMap.has(item.game_id)) {
-      uniqueGamesMap.set(item.game_id, {
-        id: item.game_id,
-        title: item.title,
-        cover_url: item.cover_url,
-        release_year: item.release_year,
-        genres: item.genres || [],
-        developers: item.developers || [],
-        steam_appid: item.steam_appid || null,
-      });
+    if (backupBooks.length > 0) {
+      await clearBookLibrary();
+      const dbBooks = backupBooks.map((b) => bookBackupItemToDBBookItem(b));
+      await bulkPutBookLibraryItems(dbBooks);
+      booksRestored = dbBooks.length;
     }
-  }
-
-  for (const game of uniqueGamesMap.values()) {
-    try {
-      await upsertGameSnapshot(game);
-    } catch (e) {
-      console.warn(`No se pudo guardar la instantánea del juego ${game.id}:`, e);
-    }
-  }
-
-  if (mode === 'overwrite') {
-    // Insertar todos en bloque
-    const inserts = backupItems.map((item) => ({
-      user_id: userId,
-      game_id: item.game_id,
-      platform: item.platform,
-      status: item.status,
-      start_date: item.start_date,
-      finish_date: item.finish_date,
-      playtime_hours: item.playtime_hours,
-      rating: item.rating,
-      notes: item.notes,
-      lent_to: item.lent_to,
-    }));
-
-    // Enviar en chunks de 50 para evitar sobrepasar límites
-    const CHUNK_SIZE = 50;
-    for (let i = 0; i < inserts.length; i += CHUNK_SIZE) {
-      const chunk = inserts.slice(i, i + CHUNK_SIZE);
-      const { error } = await supabase.from('library_items').insert(chunk);
-      if (error) throw error;
-    }
-    added = inserts.length;
   } else {
-    // Modo Merge: Usar el diff calculado o calcularlo en caliente
-    const current = await supabase.from('library_items').select('*').eq('user_id', userId);
-    const existingItems = (current.data || []) as DBLibraryItem[];
-    const calculatedDiff = diff || calculateBackupDiff(existingItems, backupItems);
+    const existingItems = await getLibraryItems();
+    const existingById = new Map(existingItems.map((i) => [i.id, i]));
+    const calculatedDiff = diff || calculateBackupDiff(existingItems, backupItems, backupBooks);
 
-    // 1. Añadir nuevos
-    if (calculatedDiff.toAdd.length > 0) {
-      const inserts = calculatedDiff.toAdd.map((item) => ({
-        user_id: userId,
-        game_id: item.game_id,
-        platform: item.platform,
-        status: item.status,
-        start_date: item.start_date,
-        finish_date: item.finish_date,
-        playtime_hours: item.playtime_hours,
-        rating: item.rating,
-        notes: item.notes,
-        lent_to: item.lent_to,
-      }));
+    const toPersist: DBLibraryItem[] = [];
 
-      const CHUNK_SIZE = 50;
-      for (let i = 0; i < inserts.length; i += CHUNK_SIZE) {
-        const chunk = inserts.slice(i, i + CHUNK_SIZE);
-        const { error } = await supabase.from('library_items').insert(chunk);
-        if (error) throw error;
-      }
-      added = inserts.length;
+    for (const bItem of calculatedDiff.toAdd) {
+      toPersist.push(backupItemToDBItem(bItem));
+      added++;
     }
 
-    // 2. Actualizar existentes cambiados
     for (const updateTarget of calculatedDiff.toUpdate) {
-      const item = updateTarget.backupItem;
-      const { error } = await supabase
-        .from('library_items')
-        .update({
-          status: item.status,
-          start_date: item.start_date,
-          finish_date: item.finish_date,
-          playtime_hours: item.playtime_hours,
-          rating: item.rating,
-          notes: item.notes,
-          lent_to: item.lent_to,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', updateTarget.existingId);
-
-      if (error) throw error;
+      const existing = existingById.get(updateTarget.existingId);
+      toPersist.push(
+        backupItemToDBItem(updateTarget.backupItem, updateTarget.existingId, existing?.created_at)
+      );
       updated++;
     }
+
+    if (toPersist.length > 0) {
+      await bulkPutLibraryItems(toPersist);
+    }
+
+    if (backupBooks.length > 0) {
+      const existingBooks = await getBookLibraryItems();
+      const existingBookKeys = new Set(
+        existingBooks.map((b) => `${b.book_id}_${b.format.toLowerCase()}_${b.finish_date || ''}`)
+      );
+      const newBooks: DBBookLibraryItem[] = [];
+      for (const b of backupBooks) {
+        const key = `${b.book_id}_${(b.format || 'Físico').toLowerCase()}_${b.finish_date || ''}`;
+        if (!existingBookKeys.has(key)) {
+          newBooks.push(bookBackupItemToDBBookItem(b));
+        }
+      }
+      if (newBooks.length > 0) {
+        await bulkPutBookLibraryItems(newBooks);
+        booksRestored = newBooks.length;
+      }
+    }
   }
 
-  return { added, updated, cleared };
+  return { added, updated, cleared, booksRestored };
 }

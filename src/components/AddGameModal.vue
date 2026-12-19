@@ -272,10 +272,9 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue';
-import { supabase, addLibraryItemToDB, updateLibraryItemInDB } from '../lib/supabase';
+import { getLibraryItems, addLibraryItem, updateLibraryItem, type CoopModes, type GameStatus } from '../lib/localDb';
 import { triggerAutoDriveBackupIfEnabled } from '../lib/googleDrive';
 import { PLATFORM_GROUPS, DEFAULT_PLATFORM_KEYS, formatPlatformLabel } from '../lib/platforms';
-import type { User } from '@supabase/supabase-js';
 
 interface IGDBGame {
   igdb_id: number;
@@ -287,9 +286,8 @@ interface IGDBGame {
   platforms: string[];
   summary: string | null;
   steam_appid: number | null;
+  coop_modes?: CoopModes | null;
 }
-
-type GameStatus = 'Pendiente' | 'En curso' | 'Jugado' | 'Abandonado' | 'Prestado';
 
 interface ExistingItem {
   id: string;
@@ -426,7 +424,6 @@ interface OtherRunItem {
 
 const saving = ref(false);
 const validationError = ref('');
-const currentUser = ref<User | null>(null);
 const existingRunsCount = ref(0);
 const otherRuns = ref<OtherRunItem[]>([]);
 
@@ -489,20 +486,10 @@ async function fetchOtherRuns() {
   }
 
   try {
-    const { data: { user } } = await supabase.auth.getUser();
-    let rawItems: any[] = [];
-
-    if (user) {
-      const { data } = await supabase
-        .from('library_items')
-        .select('*')
-        .eq('user_id', user.id)
-        .eq('game_id', currentGame.value.igdb_id);
-      rawItems = data || [];
-    } else {
-      const local = JSON.parse(localStorage.getItem('libraryItems') || '[]');
-      rawItems = local.filter((i: any) => i.game?.igdb_id === currentGame.value.igdb_id || i.game_id === currentGame.value.igdb_id);
-    }
+    const allItems = await getLibraryItems();
+    const rawItems: any[] = allItems.filter(
+      (i) => i.game?.id === currentGame.value.igdb_id || i.game_id === currentGame.value.igdb_id
+    );
 
     rawItems.sort((a, b) => {
       const timeA = getItemTimestamp(a);
@@ -552,13 +539,7 @@ watch(currentGame, () => {
   fetchOtherRuns().catch(console.error);
 }, { immediate: true });
 
-onMounted(async () => {
-  try {
-    const { data } = await supabase.auth.getUser();
-    currentUser.value = data.user;
-  } catch (err) {
-    console.error('Error getting user:', err);
-  }
+onMounted(() => {
   fetchOtherRuns().catch(console.error);
 });
 
@@ -616,46 +597,22 @@ async function handleSubmit() {
     genres: currentGame.value.genres || [],
     developers: currentGame.value.developers || [],
     steam_appid: currentGame.value.steam_appid || null,
+    coop_modes: currentGame.value.coop_modes ?? null,
   };
 
   try {
     if (isEditMode.value && props.existingItem) {
-      // Modo edición: actualizar en Supabase (y actualizar game_id si cambió de juego)
-      const updated = await updateLibraryItemInDB(props.existingItem.id, itemData, gameSnapshot);
+      const updated = await updateLibraryItem(props.existingItem.id, itemData, gameSnapshot);
       triggerAutoDriveBackupIfEnabled().catch(() => {});
       emit('updated', updated);
-    } else if (currentUser.value) {
-      // Modo añadir con sesión: guardar en Supabase
-      const saved = await addLibraryItemToDB(currentUser.value.id, gameSnapshot, itemData);
+    } else {
+      const saved = await addLibraryItem(gameSnapshot, itemData);
       triggerAutoDriveBackupIfEnabled().catch(() => {});
       emit('added', saved);
-    } else {
-      // Sin sesión: localStorage fallback
-      const localItem = {
-        ...itemData,
-        id: props.existingItem ? props.existingItem.id : crypto.randomUUID(),
-        game: { ...gameSnapshot, igdb_id: gameSnapshot.id },
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      };
-      const existing = JSON.parse(localStorage.getItem('libraryItems') || '[]');
-      if (props.existingItem) {
-        const idx = existing.findIndex((i: any) => i.id === props.existingItem!.id);
-        if (idx !== -1) existing[idx] = localItem;
-        else existing.push(localItem);
-      } else {
-        existing.push(localItem);
-      }
-      localStorage.setItem('libraryItems', JSON.stringify(existing));
-      emit(isEditMode.value ? 'updated' : 'added', localItem);
     }
   } catch (err: any) {
     console.error('Error saving:', err);
-    if (err?.message?.includes('unique') || err?.code === '23505') {
-      validationError.value = `⚠️ Tu base de datos de Supabase tiene una restricción de juego único. Para permitir múltiples partidas del mismo juego en Supabase, ejecuta en tu Editor SQL: ALTER TABLE library_items DROP CONSTRAINT IF EXISTS unique_user_game_platform;`;
-    } else {
-      validationError.value = err?.message || 'Error al guardar. Intenta de nuevo.';
-    }
+    validationError.value = err?.message || 'Error al guardar. Intenta de nuevo.';
   } finally {
     saving.value = false;
   }

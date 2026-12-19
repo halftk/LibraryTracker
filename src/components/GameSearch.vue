@@ -56,10 +56,13 @@
                 <span v-if="game.release_year">{{ game.release_year }}</span>
                 <span v-if="game.developers.length"> · {{ game.developers[0] }}</span>
               </span>
-              <div v-if="game.genres.length" class="result-genres">
+              <div v-if="game.genres.length || hasAnyCoop(game.coop_modes)" class="result-genres">
                 <span v-for="genre in game.genres.slice(0, 3)" :key="genre" class="genre-tag">
                   {{ genre }}
                 </span>
+                <span v-if="game.coop_modes?.offlinecoop" class="coop-tag coop-tag-local">🛋️ Co-Op Local</span>
+                <span v-if="game.coop_modes?.onlinecoop" class="coop-tag coop-tag-online">🌐 Co-Op Online</span>
+                <span v-if="game.coop_modes?.campaigncoop" class="coop-tag coop-tag-campaign">📖 Campaña Co-Op</span>
               </div>
             </div>
 
@@ -83,6 +86,7 @@
 
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue';
+import type { CoopModes } from '../lib/localDb';
 
 interface IGDBGame {
   igdb_id: number;
@@ -94,6 +98,11 @@ interface IGDBGame {
   platforms: string[];
   summary: string | null;
   steam_appid: number | null;
+  coop_modes?: CoopModes | null;
+}
+
+function hasAnyCoop(modes?: CoopModes | null): boolean {
+  return Boolean(modes && (modes.offlinecoop || modes.onlinecoop || modes.campaigncoop));
 }
 
 const emit = defineEmits<{
@@ -349,6 +358,32 @@ onUnmounted(() => {
   border: 1px solid var(--color-border);
   border-radius: 9999px;
   color: var(--color-text-secondary);
+}
+
+.coop-tag {
+  font-size: 0.625rem;
+  font-weight: 600;
+  padding: 0.125rem 0.5rem;
+  border-radius: 9999px;
+  border: 1px solid transparent;
+}
+
+.coop-tag-local {
+  background: rgba(16, 185, 129, 0.15);
+  border-color: rgba(16, 185, 129, 0.35);
+  color: #34d399;
+}
+
+.coop-tag-online {
+  background: rgba(6, 182, 212, 0.15);
+  border-color: rgba(6, 182, 212, 0.35);
+  color: #22d3ee;
+}
+
+.coop-tag-campaign {
+  background: rgba(245, 158, 11, 0.15);
+  border-color: rgba(245, 158, 11, 0.35);
+  color: #fbbf24;
 }
 
 .add-btn {

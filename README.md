@@ -1,6 +1,6 @@
 # 🎮 LibraryTracker
 
-> **LibraryTracker** es una aplicación web moderna y elegante para gestionar y hacer seguimiento de tu colección personal de videojuegos, con sincronización en la nube a través de Supabase e integración en tiempo real con la base de datos de **IGDB**.
+> **LibraryTracker** es una aplicación web moderna y elegante (Local-First) para gestionar y hacer seguimiento de tu colección personal de videojuegos y libros en **IndexedDB**, con copias de seguridad en **Google Drive (`appDataFolder`)** o JSON/CSV, e integración en tiempo real con **IGDB** y **Google Books / Open Library**.
 
 ---
 

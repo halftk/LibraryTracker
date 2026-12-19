@@ -155,7 +155,7 @@ Al exportar en JSON (`librarytracker-backup-YYYY-MM-DD.json`), se incluye la hue
 - **Importación y Exportación CSV/JSON**: Flujo en 3 pasos con matching asistido contra IGDB.
 - **Backups Nocturnos Automáticos**: GitHub Actions ejecuta `pg_dump` cada noche a las 03:00 AM UTC y guarda el artefacto en GitHub por 30 días.
 
-### Fase 3: Filtros Avanzados e Insignias de Cooperativo 🎮
+### Fase 3: Filtros Avanzados e Insignias de Cooperativo 🎮 ✅
 - **Detección e Insignias de Modo Cooperativo**: Mostrar insignias visuales claras en las tarjetas de juego (ej. `Co-Op Local`, `Co-Op Online`, `Campaña Co-Op`) extrayendo la relación `multiplayer_modes` de IGDB.
 - **Filtro de Cooperativo en Biblioteca**: Opción para filtrar y buscar sencillamente qué juegos de la biblioteca personal soportan juego cooperativo local o cooperativo online para jugar con amigos.
 

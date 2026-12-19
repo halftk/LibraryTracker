@@ -100,13 +100,57 @@
           </div>
         </div>
       </div>
+
+      <!-- Release Year Distribution -->
+      <div class="chart-card card" data-testid="chart-release-year">
+        <h3 class="chart-title">📅 Por Año de Lanzamiento</h3>
+        <div v-if="releaseYearEntries.length > 0" class="bar-chart">
+          <div
+            v-for="entry in releaseYearEntries"
+            :key="entry.year"
+            class="bar-item"
+          >
+            <span class="bar-label">{{ entry.year }}</span>
+            <div class="bar-track">
+              <div
+                class="bar-fill bar-fill-year"
+                :style="{ width: `${(entry.count / maxReleaseYearCount) * 100}%` }"
+              ></div>
+            </div>
+            <span class="bar-value">{{ entry.count }}</span>
+          </div>
+        </div>
+        <p v-else class="chart-empty">Sin datos de año de lanzamiento.</p>
+      </div>
+
+      <!-- Chronological Completion by Year & Month -->
+      <div class="chart-card card" data-testid="chart-chronological">
+        <h3 class="chart-title">🗓️ Completados por Año y Mes</h3>
+        <div v-if="chronologicalEntries.length > 0" class="bar-chart">
+          <div
+            v-for="entry in chronologicalEntries"
+            :key="entry.key"
+            class="bar-item"
+          >
+            <span class="bar-label">{{ entry.label }}</span>
+            <div class="bar-track">
+              <div
+                class="bar-fill bar-fill-chrono"
+                :style="{ width: `${(entry.count / maxChronologicalCount) * 100}%` }"
+              ></div>
+            </div>
+            <span class="bar-value">{{ entry.count }}</span>
+          </div>
+        </div>
+        <p v-else class="chart-empty">Aún no hay juegos con fecha de compleción.</p>
+      </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue';
-import { supabase, getLibraryItems } from '../lib/supabase';
+import { getLibraryItems } from '../lib/localDb';
 import { formatPlatformLabel } from '../lib/platforms';
 
 interface LibraryItem {
@@ -188,35 +232,74 @@ const genreCounts = computed(() => {
 
 const maxGenreCount = computed(() => Math.max(...Object.values(genreCounts.value), 1));
 
+const MONTH_LABELS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+
+const releaseYearEntries = computed(() => {
+  const counts: Record<number, number> = {};
+  items.value.forEach(i => {
+    const year = i.game.release_year;
+    if (year && !isNaN(year)) {
+      counts[year] = (counts[year] || 0) + 1;
+    }
+  });
+  return Object.entries(counts)
+    .map(([year, count]) => ({ year: Number(year), count }))
+    .sort((a, b) => b.year - a.year)
+    .slice(0, 10);
+});
+
+const maxReleaseYearCount = computed(() =>
+  Math.max(...releaseYearEntries.value.map(e => e.count), 1)
+);
+
+const chronologicalEntries = computed(() => {
+  const counts: Record<string, number> = {};
+  items.value.forEach(i => {
+    if (!i.finish_date) return;
+    const ym = i.finish_date.slice(0, 7);
+    if (/^\d{4}-\d{2}$/.test(ym)) {
+      counts[ym] = (counts[ym] || 0) + 1;
+    }
+  });
+  return Object.entries(counts)
+    .sort(([a], [b]) => b.localeCompare(a))
+    .slice(0, 12)
+    .map(([key, count]) => {
+      const [year, monthStr] = key.split('-');
+      const monthIdx = parseInt(monthStr, 10) - 1;
+      const monthLabel = MONTH_LABELS[monthIdx] || monthStr;
+      return { key, label: `${monthLabel} ${year}`, count };
+    });
+});
+
+const maxChronologicalCount = computed(() =>
+  Math.max(...chronologicalEntries.value.map(e => e.count), 1)
+);
+
 async function loadItems() {
   try {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (user) {
-      const dbItems = await getLibraryItems(user.id);
-      items.value = dbItems.map(i => ({
-        id: i.id,
-        game: {
-          igdb_id: i.game?.id ?? i.game_id,
-          title: i.game?.title ?? 'Juego sin título',
-          cover_url: i.game?.cover_url ?? null,
-          release_year: i.game?.release_year ?? null,
-          genres: i.game?.genres ?? [],
-          developers: i.game?.developers ?? [],
-          steam_appid: i.game?.steam_appid ?? null,
-        },
-        platform: i.platform,
-        status: i.status,
-        start_date: i.start_date,
-        finish_date: i.finish_date,
-        playtime_hours: i.playtime_hours,
-        rating: i.rating,
-        lent_to: i.lent_to,
-        notes: i.notes,
-        created_at: i.created_at,
-      }));
-    } else {
-      items.value = JSON.parse(localStorage.getItem('libraryItems') || '[]');
-    }
+    const dbItems = await getLibraryItems();
+    items.value = dbItems.map(i => ({
+      id: i.id,
+      game: {
+        igdb_id: i.game?.id ?? i.game_id,
+        title: i.game?.title ?? 'Juego sin título',
+        cover_url: i.game?.cover_url ?? null,
+        release_year: i.game?.release_year ?? null,
+        genres: i.game?.genres ?? [],
+        developers: i.game?.developers ?? [],
+        steam_appid: i.game?.steam_appid ?? null,
+      },
+      platform: i.platform,
+      status: i.status,
+      start_date: i.start_date,
+      finish_date: i.finish_date,
+      playtime_hours: i.playtime_hours,
+      rating: i.rating,
+      lent_to: i.lent_to,
+      notes: i.notes,
+      created_at: i.created_at,
+    }));
   } catch (err) {
     console.error('Error loading stats:', err);
     items.value = [];
@@ -378,6 +461,20 @@ onMounted(() => {
 
 .bar-fill-genre {
   background: linear-gradient(90deg, var(--color-accent-emerald), var(--color-accent-cyan));
+}
+
+.bar-fill-year {
+  background: linear-gradient(90deg, var(--color-accent-amber), var(--color-accent-rose));
+}
+
+.bar-fill-chrono {
+  background: linear-gradient(90deg, var(--color-accent-secondary), var(--color-accent-primary));
+}
+
+.chart-empty {
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+  margin: 0.5rem 0 0;
 }
 
 .bar-value {

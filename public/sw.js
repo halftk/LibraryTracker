@@ -1,8 +1,8 @@
-const CACHE_VERSION = 'v1.0.0';
+const CACHE_VERSION = 'v2.0.0';
 const CACHE_NAME = `librarytracker-cache-${CACHE_VERSION}`;
 
 // Instalar: omitir espera para tomar el control rápido
-self.addEventListener('install', (event) => {
+self.addEventListener('install', () => {
   self.skipWaiting();
 });
 
@@ -13,32 +13,30 @@ self.addEventListener('activate', (event) => {
       return Promise.all(
         keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
       );
-    })
+    }).then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
-// Interceptar peticiones con estrategia híbrida inteligente
+// Interceptar solo peticiones GET del mismo origen (excluyendo /api/)
 self.addEventListener('fetch', (event) => {
-  const url = new URL(event.request.url);
+  if (event.request.method !== 'GET') return;
 
-  // Ignorar peticiones no GET, API de Supabase, API de IGDB o rutas de API locales
-  if (
-    event.request.method !== 'GET' ||
-    url.pathname.startsWith('/api/') ||
-    url.hostname.includes('supabase.co') ||
-    url.hostname.includes('igdb.com')
-  ) {
+  const url = new URL(event.request.url);
+  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) {
     return;
   }
 
-  // 1. Assets estáticos compilados con Hash (/_astro/, fuentes, svg) -> Cache First (Ultrarrápido)
-  if (url.pathname.startsWith('/_astro/') || url.pathname.endsWith('.svg') || url.pathname.endsWith('.png')) {
+  // 1. Assets estáticos (/_astro/, iconos, logos) -> Cache First
+  if (
+    url.pathname.startsWith('/_astro/') ||
+    url.pathname.endsWith('.svg') ||
+    url.pathname.endsWith('.png') ||
+    url.pathname.endsWith('.ico') ||
+    url.pathname === '/manifest.json'
+  ) {
     event.respondWith(
       caches.match(event.request).then((cachedResponse) => {
-        if (cachedResponse) {
-          return cachedResponse;
-        }
+        if (cachedResponse) return cachedResponse;
         return fetch(event.request).then((networkResponse) => {
           if (networkResponse && networkResponse.status === 200) {
             const responseClone = networkResponse.clone();
@@ -51,7 +49,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 2. Documentos HTML (/) -> Network First con fallback a Caché para ver siempre la última versión de Vercel
+  // 2. Documentos HTML (/) -> Network First con fallback a caché
   event.respondWith(
     fetch(event.request)
       .then((networkResponse) => {
@@ -61,8 +59,12 @@ self.addEventListener('fetch', (event) => {
         }
         return networkResponse;
       })
-      .catch(() => {
-        return caches.match(event.request);
+      .catch(async () => {
+        const cached = await caches.match(event.request);
+        if (cached) return cached;
+        const rootCached = await caches.match('/');
+        if (rootCached) return rootCached;
+        return new Response('Sin conexión', { status: 503, statusText: 'Offline' });
       })
   );
 });

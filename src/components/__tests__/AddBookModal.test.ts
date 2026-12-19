@@ -2,26 +2,15 @@ import { describe, it, expect, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import AddBookModal from '../AddBookModal.vue';
 
-// Mock Supabase
-vi.mock('../../lib/supabase', () => {
-  const chain = {
-    select: vi.fn().mockReturnThis(),
-    eq: vi.fn().mockReturnThis(),
-    order: vi.fn().mockResolvedValue({ data: [] }),
-    then: (resolve: any) => resolve({ data: [] }),
-  };
+// Mock localDb & Google Drive
+vi.mock('../../lib/localDb', () => ({
+  addBookLibraryItem: vi.fn().mockResolvedValue({ id: 'item-1' }),
+  updateBookLibraryItem: vi.fn().mockResolvedValue({ id: 'item-1' }),
+}));
 
-  return {
-    supabase: {
-      auth: {
-        getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'user-123' } } }),
-      },
-      from: vi.fn().mockReturnValue(chain),
-    },
-    addBookLibraryItemToDB: vi.fn().mockResolvedValue({ id: 'item-1' }),
-    updateBookLibraryItemInDB: vi.fn().mockResolvedValue({ id: 'item-1' }),
-  };
-});
+vi.mock('../../lib/googleDrive', () => ({
+  triggerAutoDriveBackupIfEnabled: vi.fn().mockResolvedValue(undefined),
+}));
 
 describe('AddBookModal.vue', () => {
   const mockBook = {

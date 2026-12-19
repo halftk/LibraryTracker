@@ -373,14 +373,11 @@ export async function triggerAutoDriveBackupIfEnabled() {
     if (!token) return;
 
     // Importaciones dinámicas para evitar dependencias circulares
-    const { supabase, getLibraryItems } = await import('./supabase');
+    const { getLibraryItems, getBookLibraryItems } = await import('./localDb');
     const { createBackupPayload } = await import('./backupService');
 
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
-
-    const items = await getLibraryItems(user.id);
-    const payload = await createBackupPayload(user.id, items);
+    const [items, books] = await Promise.all([getLibraryItems(), getBookLibraryItems()]);
+    const payload = await createBackupPayload(items, books);
     await uploadDriveBackup(token, payload);
     console.log('☁️ Copia de seguridad automática en Google Drive realizada en segundo plano.');
   } catch (err) {

@@ -10,17 +10,12 @@
     "build": "astro build",
     "preview": "astro preview",
     "astro": "astro",
-    "db:start": "npx supabase start",
-    "db:stop": "npx supabase stop",
-    "db:status": "npx supabase status",
-    "db:reset": "npx supabase db reset",
     "test": "vitest run",
     "test:watch": "vitest"
   },
   "dependencies": {
     "@astrojs/vercel": "^11.0.11",
     "@astrojs/vue": "^7.0.3",
-    "@supabase/supabase-js": "^2.110.8",
     "@tailwindcss/vite": "^4.3.3",
     "astro": "^7.3.5",
     "tailwindcss": "^4.3.3",

@@ -2,16 +2,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { mount } from '@vue/test-utils';
 import StatsDashboard from '../StatsDashboard.vue';
 
-// Mock Supabase
-vi.mock('../../lib/supabase', () => ({
-  supabase: {
-    auth: {
-      getUser: vi.fn().mockResolvedValue({ data: { user: null } }),
-    },
-  },
-  getLibraryItems: vi.fn().mockResolvedValue([]),
-}));
-
 describe('StatsDashboard.vue', () => {
   const mockItems = [
     {
@@ -106,5 +96,30 @@ describe('StatsDashboard.vue', () => {
 
     expect(wrapper.text()).toContain('4.5'); // (5 + 4) / 2
     expect(wrapper.text()).toContain('70.0h'); // 25 + 35 + 10 = 70
+  });
+
+  it('renders release year distribution and chronological completion charts', async () => {
+    const wrapper = mount(StatsDashboard);
+
+    await wrapper.vm.$nextTick();
+    await wrapper.vm.$nextTick();
+
+    const yearChart = wrapper.find('[data-testid="chart-release-year"]');
+    expect(yearChart.exists()).toBe(true);
+    expect(yearChart.text()).toContain('Por Año de Lanzamiento');
+    expect(yearChart.text()).toContain('2021');
+    expect(yearChart.text()).toContain('2017');
+
+    const yearValues = yearChart.findAll('.bar-value').map(el => el.text());
+    expect(yearValues).toEqual(['1', '2']); // 2021: 1, 2017: 2
+
+    const chronoChart = wrapper.find('[data-testid="chart-chronological"]');
+    expect(chronoChart.exists()).toBe(true);
+    expect(chronoChart.text()).toContain('Completados por Año y Mes');
+    expect(chronoChart.text()).toContain('Feb 2023');
+    expect(chronoChart.text()).toContain('Ene 2023');
+
+    const chronoValues = chronoChart.findAll('.bar-value').map(el => el.text());
+    expect(chronoValues).toEqual(['1', '1']);
   });
 });

@@ -2,15 +2,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import BookGrid from '../BookGrid.vue';
 
-// Mock Supabase
-vi.mock('../../lib/supabase', () => ({
-  supabase: {
-    auth: {
-      getUser: vi.fn().mockResolvedValue({ data: { user: null } }),
-    },
-  },
-  getBookLibraryItems: vi.fn().mockResolvedValue([]),
-  deleteBookLibraryItemFromDB: vi.fn().mockResolvedValue(true),
+// Mock Google Drive
+vi.mock('../../lib/googleDrive', () => ({
+  triggerAutoDriveBackupIfEnabled: vi.fn().mockResolvedValue(undefined),
 }));
 
 describe('BookGrid.vue', () => {

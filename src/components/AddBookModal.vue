@@ -148,7 +148,8 @@
 
 <script setup lang="ts">
 import { ref, watch } from 'vue';
-import { supabase, addBookLibraryItemToDB, updateBookLibraryItemInDB } from '../lib/supabase';
+import { addBookLibraryItem, updateBookLibraryItem } from '../lib/localDb';
+import { triggerAutoDriveBackupIfEnabled } from '../lib/googleDrive';
 import type { GoogleBook } from '../lib/googleBooks';
 
 interface BookItemProps {
@@ -201,8 +202,6 @@ function getRatingLabel(rating: number): string {
 async function saveItem() {
   saving.value = true;
   try {
-    const { data: { user } } = await supabase.auth.getUser();
-
     const payload = {
       format: form.value.format,
       status: form.value.status,
@@ -215,47 +214,20 @@ async function saveItem() {
       notes: form.value.notes || null,
     };
 
-    if (user) {
-      if (props.existingItem) {
-        const updated = await updateBookLibraryItemInDB(props.existingItem.id, payload, currentBook.value);
-        emit('updated', updated);
-      } else {
-        const added = await addBookLibraryItemToDB(user.id, currentBook.value, payload);
-        emit('added', added);
-      }
+    if (props.existingItem) {
+      const updated = await updateBookLibraryItem(props.existingItem.id, payload, currentBook.value);
+      triggerAutoDriveBackupIfEnabled().catch(() => {});
+      emit('updated', updated);
     } else {
-      // LocalStorage fallback for non-logged-in users
-      const stored = JSON.parse(localStorage.getItem('bookLibraryItems') || '[]');
-      if (props.existingItem) {
-        const index = stored.findIndex((i: any) => i.id === props.existingItem.id);
-        if (index !== -1) {
-          stored[index] = {
-            ...stored[index],
-            ...payload,
-            book: currentBook.value,
-            updated_at: new Date().toISOString(),
-          };
-        }
-      } else {
-        const newItem = {
-          id: `local-book-${Date.now()}`,
-          book_id: currentBook.value.id,
-          book: currentBook.value,
-          ...payload,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        };
-        stored.unshift(newItem);
-      }
-      localStorage.setItem('bookLibraryItems', JSON.stringify(stored));
-      emit(props.existingItem ? 'updated' : 'added');
+      const added = await addBookLibraryItem(currentBook.value, payload);
+      triggerAutoDriveBackupIfEnabled().catch(() => {});
+      emit('added', added);
     }
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('library-updated'));
     }
     emit('close');
   } catch (err) {
-
     console.error('Error saving book item:', err);
     alert('Error al guardar el libro. Por favor inténtalo de nuevo.');
   } finally {

@@ -106,7 +106,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue';
-import { supabase, getBookLibraryItems } from '../lib/supabase';
+import { getBookLibraryItems } from '../lib/localDb';
 
 interface BookLibraryItem {
   id: string;
@@ -199,37 +199,32 @@ const maxAuthorCount = computed(() => Math.max(...Object.values(authorCounts.val
 
 async function loadItems() {
   try {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (user) {
-      const dbItems = await getBookLibraryItems(user.id);
-      items.value = dbItems.map(i => ({
-        id: i.id,
-        book: {
-          id: i.book?.id ?? i.book_id,
-          title: i.book?.title ?? 'Libro sin título',
-          authors: i.book?.authors ?? [],
-          cover_url: i.book?.cover_url ?? null,
-          published_year: i.book?.published_year ?? null,
-          publisher: i.book?.publisher ?? null,
-          page_count: i.book?.page_count ?? null,
-          categories: i.book?.categories ?? [],
-          isbn: i.book?.isbn ?? null,
-          description: i.book?.description ?? null,
-        },
-        format: i.format,
-        status: i.status,
-        start_date: i.start_date,
-        finish_date: i.finish_date,
-        current_page: i.current_page || 0,
-        total_pages: i.total_pages || 0,
-        rating: i.rating,
-        lent_to: i.lent_to,
-        notes: i.notes,
-        created_at: i.created_at,
-      }));
-    } else {
-      items.value = JSON.parse(localStorage.getItem('bookLibraryItems') || '[]');
-    }
+    const dbItems = await getBookLibraryItems();
+    items.value = dbItems.map(i => ({
+      id: i.id,
+      book: {
+        id: i.book?.id ?? i.book_id,
+        title: i.book?.title ?? 'Libro sin título',
+        authors: i.book?.authors ?? [],
+        cover_url: i.book?.cover_url ?? null,
+        published_year: i.book?.published_year ?? null,
+        publisher: i.book?.publisher ?? null,
+        page_count: i.book?.page_count ?? null,
+        categories: i.book?.categories ?? [],
+        isbn: i.book?.isbn ?? null,
+        description: i.book?.description ?? null,
+      },
+      format: i.format,
+      status: i.status,
+      start_date: i.start_date,
+      finish_date: i.finish_date,
+      current_page: i.current_page || 0,
+      total_pages: i.total_pages || 0,
+      rating: i.rating,
+      lent_to: i.lent_to,
+      notes: i.notes,
+      created_at: i.created_at,
+    }));
   } catch (err) {
     console.error('Error loading book stats:', err);
     items.value = [];

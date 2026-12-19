@@ -30,6 +30,14 @@
           <option v-for="y in availableYears" :key="y" :value="y">{{ y }}</option>
         </select>
 
+        <select v-model="selectedCoop" class="input-field filter-select-mobile filter-coop-mobile">
+          <option value="all">👥 Co-Op (Todos)</option>
+          <option value="any">👥 Cualquier Co-Op</option>
+          <option value="offline">🛋️ Co-Op Local</option>
+          <option value="online">🌐 Co-Op Online</option>
+          <option value="campaign">📖 Campaña Co-Op</option>
+        </select>
+
         <select v-model="sortBy" class="input-field filter-select-mobile">
           <option value="recent">⚡ Predeterminado</option>
           <option value="finish_date">🏁 Compleción</option>
@@ -70,6 +78,15 @@
         <select v-model="selectedYear" class="input-field filter-select">
           <option value="all">📅 Todos los años</option>
           <option v-for="y in availableYears" :key="y" :value="y">{{ y }}</option>
+        </select>
+
+        <!-- Selector de Modo Cooperativo -->
+        <select v-model="selectedCoop" class="input-field filter-select filter-coop">
+          <option value="all">👥 Cooperativo (Todos)</option>
+          <option value="any">👥 Cualquier Co-Op</option>
+          <option value="offline">🛋️ Co-Op Local</option>
+          <option value="online">🌐 Co-Op Online</option>
+          <option value="campaign">📖 Campaña Co-Op</option>
         </select>
 
         <!-- Selector de Criterio de Ordenación -->
@@ -229,6 +246,31 @@
             <span v-for="s in 5" :key="s" :class="['star-small', { filled: s <= item.rating }]" :title="`${s} - ${getRatingLabel(s)}`">★</span>
           </div>
 
+          <!-- Co-Op Badges -->
+          <div v-if="hasAnyCoop(item.game.coop_modes)" class="coop-badges">
+            <span
+              v-if="item.game.coop_modes?.offlinecoop"
+              class="coop-badge coop-badge-local"
+              :title="item.game.coop_modes.offlinecoopmax ? `Cooperativo local (hasta ${item.game.coop_modes.offlinecoopmax} jugadores)` : 'Cooperativo local / sofá'"
+            >
+              🛋️ Co-Op Local<template v-if="item.game.coop_modes.offlinecoopmax > 0"> ({{ item.game.coop_modes.offlinecoopmax }})</template>
+            </span>
+            <span
+              v-if="item.game.coop_modes?.onlinecoop"
+              class="coop-badge coop-badge-online"
+              :title="item.game.coop_modes.onlinecoopmax ? `Cooperativo online (hasta ${item.game.coop_modes.onlinecoopmax} jugadores)` : 'Cooperativo online'"
+            >
+              🌐 Co-Op Online<template v-if="item.game.coop_modes.onlinecoopmax > 0"> ({{ item.game.coop_modes.onlinecoopmax }})</template>
+            </span>
+            <span
+              v-if="item.game.coop_modes?.campaigncoop"
+              class="coop-badge coop-badge-campaign"
+              title="Cooperativo en modo campaña / historia"
+            >
+              📖 Campaña Co-Op
+            </span>
+          </div>
+
           <!-- Lent to badge -->
           <div v-if="item.status === 'Prestado' && item.lent_to" class="lent-info">
             🤝 {{ item.lent_to }}
@@ -272,7 +314,8 @@
     <div v-if="filteredItems.length === 0 && !loading" class="empty-state">
       <span style="font-size: 3rem;">📚</span>
       <h3>No se encontraron juegos</h3>
-      <p v-if="selectedYear !== 'all' && activeFilter !== 'all'">No tienes juegos en estado "{{ activeFilter }}" para el año {{ selectedYear }}.</p>
+      <p v-if="selectedCoop !== 'all'">No tienes juegos que coincidan con el filtro cooperativo seleccionado.</p>
+      <p v-else-if="selectedYear !== 'all' && activeFilter !== 'all'">No tienes juegos en estado "{{ activeFilter }}" para el año {{ selectedYear }}.</p>
       <p v-else-if="selectedYear !== 'all'">No tienes juegos registrados para el año {{ selectedYear }}.</p>
       <p v-else-if="activeFilter !== 'all'">No tienes juegos con estado "{{ activeFilter }}".</p>
       <p v-else>Usa el buscador de arriba para encontrar y añadir videojuegos.</p>
@@ -299,9 +342,9 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
-import { supabase, getLibraryItems, deleteLibraryItemFromDB } from '../lib/supabase';
+import { getLibraryItems, deleteLibraryItem, type CoopModes } from '../lib/localDb';
+import { triggerAutoDriveBackupIfEnabled } from '../lib/googleDrive';
 import { formatPlatformLabel } from '../lib/platforms';
-import type { User } from '@supabase/supabase-js';
 import AddGameModal from './AddGameModal.vue';
 
 interface LibraryItem {
@@ -314,6 +357,7 @@ interface LibraryItem {
     genres: string[];
     developers: string[];
     steam_appid: number | null;
+    coop_modes?: CoopModes | null;
   };
   platform: string;
   status: string;
@@ -332,9 +376,9 @@ const items = ref<LibraryItem[]>([]);
 const activeFilter = ref('all');
 const localSearch = ref('');
 const selectedYear = ref<string>('all');
+const selectedCoop = ref<'all' | 'any' | 'offline' | 'online' | 'campaign'>('all');
 const sortBy = ref('recent');
 const sortOrder = ref<'asc' | 'desc'>('desc');
-const currentUser = ref<User | null>(null);
 const loading = ref(true);
 const editingItem = ref<any>(null);
 
@@ -429,6 +473,27 @@ function formatDateShort(str?: string | null): string {
   }
 }
 
+function hasAnyCoop(modes?: CoopModes | null): boolean {
+  return Boolean(modes && (modes.offlinecoop || modes.onlinecoop || modes.campaigncoop));
+}
+
+function matchesCoopFilter(modes?: CoopModes | null): boolean {
+  if (selectedCoop.value === 'all') return true;
+  if (!modes) return false;
+  switch (selectedCoop.value) {
+    case 'any':
+      return Boolean(modes.offlinecoop || modes.onlinecoop || modes.campaigncoop);
+    case 'offline':
+      return Boolean(modes.offlinecoop);
+    case 'online':
+      return Boolean(modes.onlinecoop);
+    case 'campaign':
+      return Boolean(modes.campaigncoop);
+    default:
+      return true;
+  }
+}
+
 function getStatusPriority(status: string): number {
   if (status === 'En curso') return 1;
   if (status === 'Pendiente') return 2;
@@ -467,6 +532,11 @@ const filteredItems = computed(() => {
       const finY = i.finish_date ? new Date(i.finish_date).getFullYear() : null;
       return relY === targetY || finY === targetY;
     });
+  }
+
+  // Filter by co-op mode
+  if (selectedCoop.value !== 'all') {
+    result = result.filter(i => matchesCoopFilter(i.game.coop_modes));
   }
 
   // Filter by local search
@@ -535,7 +605,7 @@ const hasMore = computed(() => {
 });
 
 // Reset visible count when filters or search change
-watch([activeFilter, localSearch, selectedYear, sortBy, sortOrder], () => {
+watch([activeFilter, localSearch, selectedYear, selectedCoop, sortBy, sortOrder], () => {
   visibleCount.value = BATCH_SIZE;
 });
 
@@ -566,38 +636,29 @@ function setupIntersectionObserver() {
 async function loadItems() {
   loading.value = true;
   try {
-    const { data: { user } } = await supabase.auth.getUser();
-    currentUser.value = user;
-
-    if (user) {
-      // ── Usuario autenticado: cargar desde Supabase ──────────────────────
-      const dbItems = await getLibraryItems(user.id);
-      items.value = dbItems.map(i => ({
-        id: i.id,
-        game: {
-          igdb_id: i.game?.id ?? i.game_id,
-          title: i.game?.title ?? 'Juego sin título',
-          cover_url: i.game?.cover_url ?? null,
-          release_year: i.game?.release_year ?? null,
-          genres: i.game?.genres ?? [],
-          developers: i.game?.developers ?? [],
-          steam_appid: i.game?.steam_appid ?? null,
-        },
-        platform: i.platform,
-        status: i.status,
-        start_date: i.start_date,
-        finish_date: i.finish_date,
-        playtime_hours: i.playtime_hours,
-        rating: i.rating,
-        lent_to: i.lent_to,
-        notes: i.notes,
-        created_at: i.created_at,
-      }));
-    } else {
-      // ── Sin sesión: cargar desde localStorage ───────────────────────────
-      const stored = JSON.parse(localStorage.getItem('libraryItems') || '[]');
-      items.value = stored;
-    }
+    const dbItems = await getLibraryItems();
+    items.value = dbItems.map(i => ({
+      id: i.id,
+      game: {
+        igdb_id: i.game?.id ?? i.game_id,
+        title: i.game?.title ?? 'Juego sin título',
+        cover_url: i.game?.cover_url ?? null,
+        release_year: i.game?.release_year ?? null,
+        genres: i.game?.genres ?? [],
+        developers: i.game?.developers ?? [],
+        steam_appid: i.game?.steam_appid ?? null,
+        coop_modes: i.game?.coop_modes ?? null,
+      },
+      platform: i.platform,
+      status: i.status,
+      start_date: i.start_date,
+      finish_date: i.finish_date,
+      playtime_hours: i.playtime_hours,
+      rating: i.rating,
+      lent_to: i.lent_to,
+      notes: i.notes,
+      created_at: i.created_at,
+    }));
   } catch (err) {
     console.error('Error loading library:', err);
     items.value = [];
@@ -615,13 +676,10 @@ async function deleteItem(id: string) {
     }
   }
   try {
-    if (currentUser.value) {
-      await deleteLibraryItemFromDB(id);
-    } else {
-      const updated = items.value.filter(i => i.id !== id);
-      localStorage.setItem('libraryItems', JSON.stringify(updated));
-    }
+    await deleteLibraryItem(id);
     items.value = items.value.filter(i => i.id !== id);
+    triggerAutoDriveBackupIfEnabled().catch(() => {});
+    window.dispatchEvent(new CustomEvent('library-updated'));
   } catch (err) {
     console.error('Error deleting item:', err);
   }
@@ -640,6 +698,7 @@ function openNewRun(item: LibraryItem) {
     platforms: [item.platform],
     summary: null,
     steam_appid: item.game.steam_appid || null,
+    coop_modes: item.game.coop_modes ?? null,
   };
 }
 
@@ -654,6 +713,7 @@ function formatRawItemToLibraryItem(rawItem: any): LibraryItem {
       genres: rawItem.game?.genres ?? [],
       developers: rawItem.game?.developers ?? [],
       steam_appid: rawItem.game?.steam_appid ?? null,
+      coop_modes: rawItem.game?.coop_modes ?? null,
     },
     platform: rawItem.platform,
     status: rawItem.status,
@@ -1377,12 +1437,13 @@ onUnmounted(() => {
 
   .filter-row-mobile {
     display: flex;
+    flex-wrap: wrap;
     gap: 0.5rem;
     width: 100%;
   }
 
   .filter-select-mobile {
-    flex: 1;
+    flex: 1 1 42%;
     min-width: 0;
     appearance: none;
     cursor: pointer;
@@ -1409,6 +1470,44 @@ onUnmounted(() => {
     width: 100%;
     font-size: 0.875rem;
   }
+}
+
+/* Co-Op Badges */
+.coop-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.35rem;
+}
+
+.coop-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  font-size: 0.625rem;
+  font-weight: 600;
+  padding: 0.15rem 0.45rem;
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  line-height: 1.2;
+}
+
+.coop-badge-local {
+  background: rgba(16, 185, 129, 0.15);
+  border-color: rgba(16, 185, 129, 0.35);
+  color: #34d399;
+}
+
+.coop-badge-online {
+  background: rgba(6, 182, 212, 0.15);
+  border-color: rgba(6, 182, 212, 0.35);
+  color: #22d3ee;
+}
+
+.coop-badge-campaign {
+  background: rgba(245, 158, 11, 0.15);
+  border-color: rgba(245, 158, 11, 0.35);
+  color: #fbbf24;
 }
 
 </style>
