@@ -36,28 +36,26 @@
       </span>
     </button>
 
-    <!-- Menú Local (Copias de seguridad / Google Drive / PWA) -->
+    <!-- Menú de Ajustes -->
     <div class="user-info" ref="menuRef">
-      <button class="user-trigger" @click="menuOpen = !menuOpen" :aria-expanded="menuOpen" title="Datos, copias de seguridad e instalación">
-        <div class="user-avatar">💾</div>
-        <span class="user-name">Datos</span>
-        <svg class="chevron" :class="{ rotated: menuOpen }" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-          <path d="m6 9 6 6 6-6"/>
+      <button
+        class="settings-btn"
+        :class="{ active: menuOpen }"
+        @click="menuOpen = !menuOpen"
+        :aria-expanded="menuOpen"
+        aria-label="Ajustes"
+        title="Ajustes"
+      >
+        <svg class="settings-icon" :class="{ rotated: menuOpen }" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3"/>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
         </svg>
       </button>
 
-      <!-- Dropdown menu -->
+      <!-- Dropdown de opciones -->
       <Transition name="dropdown">
         <div v-if="menuOpen" class="user-dropdown">
-          <div class="dropdown-header">
-            <div class="dropdown-avatar">💾</div>
-            <div class="dropdown-user-info">
-              <span class="dropdown-name">Biblioteca Local</span>
-              <span class="dropdown-email">IndexedDB en este dispositivo</span>
-            </div>
-          </div>
-
-          <div class="dropdown-divider"></div>
+          <div class="dropdown-section-title">Ajustes</div>
 
           <button class="dropdown-item" @click="menuOpen = false; showImportExport = true">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -65,7 +63,7 @@
               <polyline points="17 8 12 3 7 8"/>
               <line x1="12" y1="3" x2="12" y2="15"/>
             </svg>
-            <span>Importar / Exportar / Google Drive</span>
+            <span>Copias de seguridad e importación</span>
           </button>
 
           <button v-if="!isStandalone" class="dropdown-item" @click="handleInstallApp">
@@ -358,31 +356,36 @@ onUnmounted(() => {
   align-items: center;
 }
 
-/* ── Trigger button ───────────────────────── */
-.user-trigger {
+/* ── Settings gear button ─────────────────── */
+.settings-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--color-bg-card);
+  border: 1px solid var(--color-border);
+  color: var(--color-text-secondary);
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  background: none;
-  border: none;
+  justify-content: center;
   cursor: pointer;
-  padding: 0.25rem 0.375rem;
-  border-radius: 10px;
-  transition: background 0.2s ease;
-  font-family: var(--font-family-base);
+  padding: 0;
+  transition: all 0.2s ease;
 }
 
-.user-trigger:hover {
-  background: var(--color-bg-card);
+.settings-btn:hover,
+.settings-btn.active {
+  border-color: var(--color-accent-primary);
+  color: var(--color-text-primary);
+  background: var(--color-bg-secondary);
+  box-shadow: 0 0 12px rgba(109, 40, 217, 0.3);
 }
 
-.chevron {
-  color: var(--color-text-muted);
-  transition: transform 0.2s ease;
-  flex-shrink: 0;
+.settings-icon {
+  transition: transform 0.25s ease;
 }
-.chevron.rotated {
-  transform: rotate(180deg);
+
+.settings-icon.rotated {
+  transform: rotate(60deg);
 }
 
 /* ── Dropdown card ────────────────────────── */
@@ -390,66 +393,24 @@ onUnmounted(() => {
   position: absolute;
   top: calc(100% + 10px);
   right: 0;
-  min-width: 220px;
+  min-width: 240px;
   background: var(--color-bg-secondary);
   border: 1px solid var(--color-border);
   border-radius: 14px;
   box-shadow: 0 16px 48px rgba(0, 0, 0, 0.4), 0 4px 12px rgba(0, 0, 0, 0.2);
   backdrop-filter: blur(12px);
   overflow: hidden;
+  padding: 0.375rem 0;
   z-index: 100;
 }
 
-/* Header del dropdown */
-.dropdown-header {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 1rem;
-}
-
-.dropdown-avatar {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: var(--color-accent-primary);
-  color: white;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.dropdown-section-title {
+  font-size: 0.7rem;
   font-weight: 700;
-  font-size: 1rem;
-  flex-shrink: 0;
-}
-
-.dropdown-user-info {
-  display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
-  min-width: 0;
-}
-
-.dropdown-name {
-  font-size: 0.875rem;
-  font-weight: 700;
-  color: var(--color-text-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dropdown-email {
-  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
   color: var(--color-text-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Separador */
-.dropdown-divider {
-  height: 1px;
-  background: var(--color-border);
+  padding: 0.5rem 1rem 0.35rem;
 }
 
 /* Items del menú */
