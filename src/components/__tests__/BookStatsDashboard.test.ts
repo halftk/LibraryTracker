@@ -75,4 +75,17 @@ describe('BookStatsDashboard.vue', () => {
     expect(wrapper.text()).toContain('799'); // 471 + 328 pages
     expect(wrapper.text()).toContain('5.0'); // Rating promedio
   });
+
+  it('emits select-status when clicking book summary stat cards', async () => {
+    const wrapper = mount(BookStatsDashboard);
+
+    await wrapper.vm.$nextTick();
+    await wrapper.vm.$nextTick();
+
+    const cards = wrapper.findAll('.stat-card');
+    await cards[1].trigger('click'); // Leídos -> 'Leído'
+    await cards[3].trigger('click'); // Pendientes -> 'Pendiente'
+
+    expect(wrapper.emitted('select-status')).toEqual([['Leído'], ['Pendiente']]);
+  });
 });

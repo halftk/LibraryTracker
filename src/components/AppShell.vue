@@ -38,12 +38,12 @@
     <!-- Sección Videojuegos -->
     <template v-if="activeTab === 'games'">
       <section class="section">
-        <StatsDashboard ref="statsRef" />
+        <StatsDashboard ref="statsRef" @select-status="handleGameStatusSelect" />
       </section>
 
       <div class="divider"></div>
 
-      <section class="section">
+      <section ref="gamesSectionRef" class="section">
         <h2 class="section-title"><span>🎮</span> Mi Biblioteca de Videojuegos</h2>
         <LibraryGrid ref="gridRef" />
       </section>
@@ -52,12 +52,12 @@
     <!-- Sección Libros -->
     <template v-else>
       <section class="section">
-        <BookStatsDashboard ref="bookStatsRef" />
+        <BookStatsDashboard ref="bookStatsRef" @select-status="handleBookStatusSelect" />
       </section>
 
       <div class="divider"></div>
 
-      <section class="section">
+      <section ref="booksSectionRef" class="section">
         <h2 class="section-title"><span>📚</span> Mi Biblioteca de Libros</h2>
         <BookGrid ref="bookGridRef" />
       </section>
@@ -98,6 +98,18 @@ const gridRef = ref<any>(null);
 const statsRef = ref<any>(null);
 const bookGridRef = ref<any>(null);
 const bookStatsRef = ref<any>(null);
+const gamesSectionRef = ref<HTMLElement | null>(null);
+const booksSectionRef = ref<HTMLElement | null>(null);
+
+function handleGameStatusSelect(status: string) {
+  gridRef.value?.setStatusFilter(status);
+  gamesSectionRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function handleBookStatusSelect(status: string) {
+  bookGridRef.value?.setStatusFilter(status);
+  booksSectionRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
 
 function refreshAll() {
   gridRef.value?.refresh();

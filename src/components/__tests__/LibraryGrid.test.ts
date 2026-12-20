@@ -424,6 +424,17 @@ describe('LibraryGrid.vue', () => {
     expect(wrapper.text()).toContain('It Takes Two');
     expect(wrapper.text()).not.toContain('Helldivers 2');
   });
+
+  it('exposes setStatusFilter to filter programmatically from stats cards', async () => {
+    const wrapper = mountGrid();
+    await flushPromises();
+
+    (wrapper.vm as any).setStatusFilter('En curso');
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('Elden Ring');
+    expect(wrapper.text()).not.toContain('The Legend of Zelda: Breath of the Wild');
+  });
 });
 
 

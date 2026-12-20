@@ -122,4 +122,17 @@ describe('StatsDashboard.vue', () => {
     const chronoValues = chronoChart.findAll('.bar-value').map(el => el.text());
     expect(chronoValues).toEqual(['1', '1']);
   });
+
+  it('emits select-status when clicking summary stat cards', async () => {
+    const wrapper = mount(StatsDashboard);
+
+    await wrapper.vm.$nextTick();
+    await wrapper.vm.$nextTick();
+
+    const cards = wrapper.findAll('.stat-card');
+    await cards[0].trigger('click'); // Total Juegos -> 'all'
+    await cards[3].trigger('click'); // Pendientes -> 'Pendiente'
+
+    expect(wrapper.emitted('select-status')).toEqual([['all'], ['Pendiente']]);
+  });
 });

@@ -822,7 +822,11 @@ function refresh() {
   loadItems();
 }
 
-defineExpose({ refresh });
+function setStatusFilter(status: string) {
+  activeFilter.value = status;
+}
+
+defineExpose({ refresh, setStatusFilter });
 
 onMounted(() => {
   loadItems();

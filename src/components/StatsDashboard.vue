@@ -6,30 +6,30 @@
 
     <!-- Summary Cards -->
     <div class="stats-cards">
-      <div class="stat-card">
+      <button type="button" class="stat-card" @click="selectStatus('all')" title="Ver todos los juegos">
         <span class="stat-value">{{ totalItems }}</span>
         <span class="stat-label">Total Juegos</span>
-      </div>
-      <div class="stat-card stat-jugado">
+      </button>
+      <button type="button" class="stat-card stat-jugado" @click="selectStatus('Jugado')" title="Filtrar por Jugados">
         <span class="stat-value">{{ statusCounts['Jugado'] || 0 }}</span>
         <span class="stat-label">Jugados</span>
-      </div>
-      <div class="stat-card stat-en-curso">
+      </button>
+      <button type="button" class="stat-card stat-en-curso" @click="selectStatus('En curso')" title="Filtrar por En curso">
         <span class="stat-value">{{ statusCounts['En curso'] || 0 }}</span>
         <span class="stat-label">En curso</span>
-      </div>
-      <div class="stat-card stat-pendiente">
+      </button>
+      <button type="button" class="stat-card stat-pendiente" @click="selectStatus('Pendiente')" title="Filtrar por Pendientes">
         <span class="stat-value">{{ statusCounts['Pendiente'] || 0 }}</span>
         <span class="stat-label">Pendientes</span>
-      </div>
-      <div class="stat-card stat-abandonado">
+      </button>
+      <button type="button" class="stat-card stat-abandonado" @click="selectStatus('Abandonado')" title="Filtrar por Abandonados">
         <span class="stat-value">{{ statusCounts['Abandonado'] || 0 }}</span>
         <span class="stat-label">Abandonados</span>
-      </div>
-      <div class="stat-card stat-prestado">
+      </button>
+      <button type="button" class="stat-card stat-prestado" @click="selectStatus('Prestado')" title="Filtrar por Prestados">
         <span class="stat-value">{{ statusCounts['Prestado'] || 0 }}</span>
         <span class="stat-label">Prestados</span>
-      </div>
+      </button>
     </div>
 
     <!-- Metrics Row -->
@@ -173,6 +173,14 @@ interface LibraryItem {
   lent_to: string | null;
   notes: string | null;
   created_at: string;
+}
+
+const emit = defineEmits<{
+  (e: 'select-status', status: string): void;
+}>();
+
+function selectStatus(status: string) {
+  emit('select-status', status);
 }
 
 const items = ref<LibraryItem[]>([]);
@@ -345,10 +353,15 @@ onMounted(() => {
   padding: 1.25rem;
   text-align: center;
   transition: all 0.3s ease;
+  cursor: pointer;
+  color: inherit;
+  font-family: var(--font-family-base);
+  width: 100%;
 }
 
 .stat-card:hover {
   transform: translateY(-2px);
+  border-color: var(--color-accent-primary);
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
 }
 
