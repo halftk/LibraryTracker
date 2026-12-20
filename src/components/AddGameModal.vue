@@ -181,6 +181,25 @@
               </div>
             </div>
 
+            <!-- Wishlist fields (only when Deseado) -->
+            <div v-if="form.status === 'Deseado'" class="form-row wishlist-fields">
+              <div class="form-group">
+                <label class="form-label">📅 Fecha estimada de salida</label>
+                <input v-model="form.expectedReleaseDate" type="date" class="input-field" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">💶 Precio objetivo (€)</label>
+                <input
+                  v-model.number="form.targetPrice"
+                  type="number"
+                  min="0"
+                  step="0.5"
+                  class="input-field"
+                  placeholder="Ej. 45"
+                />
+              </div>
+            </div>
+
             <!-- Formato y Colección -->
             <div class="form-group">
               <label class="form-label">Formato y Colección</label>
@@ -332,6 +351,8 @@ interface ExistingItem {
   owned_physical?: boolean;
   owned_digital?: boolean;
   want_physical?: boolean;
+  expected_release_date?: string | null;
+  target_price?: number | null;
 }
 
 const props = defineProps<{ game: IGDBGame; existingItem?: ExistingItem | null }>();
@@ -385,6 +406,7 @@ function selectGame(g: IGDBGame) {
 }
 
 const statuses = [
+  { value: 'Deseado' as GameStatus, label: 'Deseado', icon: '🌟', css: 'deseado' },
   { value: 'Pendiente' as GameStatus, label: 'Pendiente', icon: '⏳', css: 'pendiente' },
   { value: 'En curso' as GameStatus, label: 'En curso', icon: '🎮', css: 'en-curso' },
   { value: 'Jugado' as GameStatus, label: 'Jugado', icon: '✅', css: 'jugado' },
@@ -441,6 +463,8 @@ const form = ref({
   ownedPhysical: false,
   ownedDigital: false,
   wantPhysical: false,
+  expectedReleaseDate: '',
+  targetPrice: null as number | null,
 });
 
 function toggleOwnedPhysical() {
@@ -579,6 +603,8 @@ watch(() => props.existingItem, (e) => {
     form.value.ownedPhysical = Boolean(e.owned_physical);
     form.value.ownedDigital = Boolean(e.owned_digital);
     form.value.wantPhysical = e.owned_physical ? false : Boolean(e.want_physical);
+    form.value.expectedReleaseDate = e.expected_release_date || '';
+    form.value.targetPrice = e.target_price ?? null;
   }
 }, { immediate: true });
 
@@ -637,6 +663,8 @@ async function handleSubmit() {
     owned_physical: form.value.ownedPhysical,
     owned_digital: form.value.ownedDigital,
     want_physical: form.value.ownedPhysical ? false : form.value.wantPhysical,
+    expected_release_date: form.value.expectedReleaseDate || null,
+    target_price: form.value.targetPrice !== null && form.value.targetPrice !== ('' as any) ? Number(form.value.targetPrice) : null,
   };
 
   const gameSnapshot = {

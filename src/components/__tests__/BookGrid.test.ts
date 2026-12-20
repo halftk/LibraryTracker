@@ -72,6 +72,7 @@ describe('BookGrid.vue', () => {
         stubs: {
           AddBookModal: true,
           TransitionGroup: true,
+          Teleport: true,
         },
       },
     });
@@ -168,5 +169,70 @@ describe('BookGrid.vue', () => {
 
     const modal = wrapper.findComponent({ name: 'AddBookModal' });
     expect(modal.exists()).toBe(true);
+  });
+
+  it('supports quick page increment (+10), list view, bulk edit, reading roulette, and Wishlist status', async () => {
+    localStorage.removeItem('book_library_view_mode');
+    const itemsWithWishlist = [
+      ...mockBookItems,
+      {
+        id: 'book-wish-1',
+        book: {
+          id: 'book-3',
+          title: 'Viento y Verdad',
+          authors: ['Brandon Sanderson'],
+          cover_url: null,
+          published_year: 2024,
+          publisher: 'Nova',
+          page_count: 1400,
+          categories: ['Fantasía'],
+          isbn: null,
+          description: null,
+        },
+        format: 'Físico',
+        status: 'Deseado',
+        start_date: null,
+        finish_date: null,
+        current_page: 0,
+        total_pages: 1400,
+        rating: null,
+        lent_to: null,
+        notes: null,
+        expected_release_date: '2026-11-15',
+        target_price: 35,
+        created_at: '2024-03-01T00:00:00Z',
+      },
+    ];
+    localStorage.setItem('bookLibraryItems', JSON.stringify(itemsWithWishlist));
+
+    const wrapper = mountGrid();
+    await flushPromises();
+
+    // Quick page increment on "Leyendo" book (200 -> 210)
+    const quickBtn = wrapper.find('.quick-page-btn');
+    expect(quickBtn.exists()).toBe(true);
+    await quickBtn.trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('210 / 416 pág.');
+
+    // Wishlist tab filters Deseado books and shows release date + target price
+    const wishTab = wrapper.findAll('.filter-tab').find(t => t.text().includes('Deseados'));
+    expect(wishTab).toBeDefined();
+    await wishTab!.trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Viento y Verdad');
+    expect(wrapper.text()).toContain('15/11/2026');
+    expect(wrapper.text()).toContain('≤ 35€');
+
+    // Switch to List View
+    const listBtn = wrapper.findAll('.view-toggle-btn').find(b => b.text().includes('Lista'));
+    await listBtn!.trigger('click');
+    await flushPromises();
+    expect(wrapper.find('.library-list').exists()).toBe(true);
+
+    // Open Reading Roulette
+    await wrapper.find('.toolbar-btn-roulette').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('.roulette-card').exists()).toBe(true);
   });
 });

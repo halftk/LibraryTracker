@@ -13,8 +13,8 @@ export interface CoopModes {
   campaigncoop: boolean;
 }
 
-export type GameStatus = 'Pendiente' | 'En curso' | 'Jugado' | 'Abandonado' | 'Prestado';
-export type BookStatus = 'Pendiente' | 'Leyendo' | 'Leído' | 'Abandonado' | 'Prestado';
+export type GameStatus = 'Deseado' | 'Pendiente' | 'En curso' | 'Jugado' | 'Abandonado' | 'Prestado';
+export type BookStatus = 'Deseado' | 'Pendiente' | 'Leyendo' | 'Leído' | 'Abandonado' | 'Prestado';
 
 export interface DBGame {
   id: number;
@@ -41,6 +41,8 @@ export interface DBLibraryItem {
   owned_physical?: boolean;
   owned_digital?: boolean;
   want_physical?: boolean;
+  expected_release_date?: string | null;
+  target_price?: number | null;
   created_at: string;
   updated_at: string;
   game?: DBGame;
@@ -74,6 +76,8 @@ export interface DBBookLibraryItem {
   owned_physical?: boolean;
   owned_digital?: boolean;
   want_physical?: boolean;
+  expected_release_date?: string | null;
+  target_price?: number | null;
   created_at: string;
   updated_at: string;
   book?: DBBook;
@@ -254,6 +258,8 @@ function normalizeLegacyGameItem(raw: any): DBLibraryItem {
     owned_physical: Boolean(raw.owned_physical),
     owned_digital: Boolean(raw.owned_digital),
     want_physical: Boolean(raw.want_physical),
+    expected_release_date: raw.expected_release_date || null,
+    target_price: raw.target_price ?? null,
     created_at: raw.created_at || now,
     updated_at: raw.updated_at || now,
     game: {
@@ -287,6 +293,8 @@ function normalizeLegacyBookItem(raw: any): DBBookLibraryItem {
     owned_physical: Boolean(raw.owned_physical),
     owned_digital: Boolean(raw.owned_digital),
     want_physical: Boolean(raw.want_physical),
+    expected_release_date: raw.expected_release_date || null,
+    target_price: raw.target_price ?? null,
     created_at: raw.created_at || now,
     updated_at: raw.updated_at || now,
     book: {
@@ -363,6 +371,8 @@ export async function addLibraryItem(
     owned_physical?: boolean;
     owned_digital?: boolean;
     want_physical?: boolean;
+    expected_release_date?: string | null;
+    target_price?: number | null;
   }
 ): Promise<DBLibraryItem> {
   const now = new Date().toISOString();
@@ -380,6 +390,8 @@ export async function addLibraryItem(
     owned_physical: Boolean(itemData.owned_physical),
     owned_digital: Boolean(itemData.owned_digital),
     want_physical: itemData.owned_physical ? false : Boolean(itemData.want_physical),
+    expected_release_date: itemData.expected_release_date || null,
+    target_price: itemData.target_price ?? null,
     created_at: now,
     updated_at: now,
     game: { ...game },
@@ -412,6 +424,8 @@ export async function updateLibraryItem(
     owned_physical?: boolean;
     owned_digital?: boolean;
     want_physical?: boolean;
+    expected_release_date?: string | null;
+    target_price?: number | null;
   },
   game?: DBGame
 ): Promise<DBLibraryItem> {
@@ -444,6 +458,12 @@ export async function updateLibraryItem(
     owned_physical: ownedPhysical,
     owned_digital: ownedDigital,
     want_physical: wantPhysical,
+    expected_release_date: itemData.expected_release_date !== undefined
+      ? itemData.expected_release_date
+      : (current?.expected_release_date ?? null),
+    target_price: itemData.target_price !== undefined
+      ? itemData.target_price
+      : (current?.target_price ?? null),
     created_at: current?.created_at || now,
     updated_at: now,
     game: game ? { ...game } : current?.game,
@@ -525,6 +545,8 @@ export async function addBookLibraryItem(
     rating: number | null;
     notes: string | null;
     lent_to: string | null;
+    expected_release_date?: string | null;
+    target_price?: number | null;
   }
 ): Promise<DBBookLibraryItem> {
   const now = new Date().toISOString();
@@ -540,6 +562,8 @@ export async function addBookLibraryItem(
     rating: itemData.rating,
     notes: itemData.notes,
     lent_to: itemData.lent_to,
+    expected_release_date: itemData.expected_release_date || null,
+    target_price: itemData.target_price ?? null,
     created_at: now,
     updated_at: now,
     book: { ...book },
@@ -570,6 +594,8 @@ export async function updateBookLibraryItem(
     rating: number | null;
     notes: string | null;
     lent_to: string | null;
+    expected_release_date?: string | null;
+    target_price?: number | null;
   },
   book?: DBBook
 ): Promise<DBBookLibraryItem> {
@@ -589,6 +615,12 @@ export async function updateBookLibraryItem(
     rating: itemData.rating,
     notes: itemData.notes,
     lent_to: itemData.lent_to,
+    expected_release_date: itemData.expected_release_date !== undefined
+      ? itemData.expected_release_date
+      : (current?.expected_release_date ?? null),
+    target_price: itemData.target_price !== undefined
+      ? itemData.target_price
+      : (current?.target_price ?? null),
     created_at: current?.created_at || now,
     updated_at: now,
     book: book ? { ...book } : current?.book,

@@ -421,6 +421,12 @@
             🏁 <span class="finish-date-tag">{{ formatDateShort(item.finish_date) }}</span>
           </p>
 
+          <!-- Wishlist info (when Deseado) -->
+          <div v-if="item.status === 'Deseado' && (item.expected_release_date || item.target_price)" class="wishlist-info">
+            <span v-if="item.expected_release_date" class="wishlist-tag">📅 {{ formatDateShort(item.expected_release_date) }}</span>
+            <span v-if="item.target_price" class="wishlist-tag">💶 ≤ {{ item.target_price }}€</span>
+          </div>
+
           <!-- Stars -->
           <div v-if="item.rating" class="card-rating" :title="`${item.rating}/5 — ${getRatingLabel(item.rating)}`">
             <span v-for="s in 5" :key="s" :class="['star-small', { filled: s <= item.rating }]" :title="`${s} - ${getRatingLabel(s)}`">★</span>
@@ -616,6 +622,8 @@ interface LibraryItem {
   owned_physical?: boolean;
   owned_digital?: boolean;
   want_physical?: boolean;
+  expected_release_date?: string | null;
+  target_price?: number | null;
   created_at: string;
 }
 
@@ -814,6 +822,7 @@ let observer: IntersectionObserver | null = null;
 
 const statusTabs = [
   { value: 'all', label: 'Todos', icon: '📚' },
+  { value: 'Deseado', label: 'Deseados', icon: '🌟' },
   { value: 'Pendiente', label: 'Pendientes', icon: '⏳' },
   { value: 'En curso', label: 'En curso', icon: '🎮' },
   { value: 'Jugado', label: 'Jugados', icon: '✅' },
@@ -860,6 +869,7 @@ function isWii(platformKey?: string | null): boolean {
 
 function statusCss(status: string): string {
   const map: Record<string, string> = {
+    'Deseado': 'pendiente',
     'Pendiente': 'pendiente',
     'En curso': 'en-curso',
     'Jugado': 'jugado',
@@ -871,6 +881,7 @@ function statusCss(status: string): string {
 
 function statusIcon(status: string): string {
   const map: Record<string, string> = {
+    'Deseado': '🌟',
     'Pendiente': '⏳',
     'En curso': '🎮',
     'Jugado': '✅',
@@ -1217,6 +1228,8 @@ async function loadItems() {
       owned_physical: Boolean(i.owned_physical),
       owned_digital: Boolean(i.owned_digital),
       want_physical: Boolean(i.want_physical),
+      expected_release_date: i.expected_release_date ?? null,
+      target_price: i.target_price ?? null,
       created_at: i.created_at,
     }));
   } catch (err) {
@@ -1286,6 +1299,8 @@ function formatRawItemToLibraryItem(rawItem: any): LibraryItem {
     owned_physical: Boolean(rawItem.owned_physical),
     owned_digital: Boolean(rawItem.owned_digital),
     want_physical: Boolean(rawItem.want_physical),
+    expected_release_date: rawItem.expected_release_date ?? null,
+    target_price: rawItem.target_price ?? null,
     created_at: rawItem.created_at || new Date().toISOString(),
   };
 }
@@ -2152,6 +2167,23 @@ onUnmounted(() => {
 .format-badge-want {
   background: rgba(245, 158, 11, 0.16);
   border-color: rgba(245, 158, 11, 0.4);
+  color: #fbbf24;
+}
+
+.wishlist-info {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.3rem;
+}
+
+.wishlist-tag {
+  font-size: 0.65rem;
+  font-weight: 600;
+  padding: 0.14rem 0.45rem;
+  border-radius: 9999px;
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.4);
   color: #fbbf24;
 }
 

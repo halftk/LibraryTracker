@@ -11,10 +11,21 @@ export interface ReleaseEntry {
   highlights: string[];
 }
 
-export const APP_VERSION = '2.1.0';
+export const APP_VERSION = '2.2.0';
 const LAST_SEEN_VERSION_KEY = 'librarytracker_last_seen_version';
 
 export const CHANGELOG: ReleaseEntry[] = [
+  {
+    version: '2.2.0',
+    date: 'Diciembre 2026',
+    title: 'Lista de Deseos y sección de Libros renovada',
+    highlights: [
+      '🌟 Lista de Deseos (Wishlist): separa los juegos y libros que aún no tienes de tus pendientes, pudiendo anotar fecha estimada de salida y precio objetivo.',
+      '📚 Mejoras en Libros: nueva vista Lista compacta, edición en lote y botón «🎲 ¿Qué leo hoy?» para elegir tu próxima lectura al azar.',
+      '⚡ Progreso rápido de lectura: suma +10 o +25 páginas directamente desde la tarjeta del libro que estás leyendo.',
+      '📄 Exportación de Libros a CSV: descarga toda tu biblioteca de libros lista para abrir en Excel o Google Sheets.',
+    ],
+  },
   {
     version: '2.1.0',
     date: 'Diciembre 2026',

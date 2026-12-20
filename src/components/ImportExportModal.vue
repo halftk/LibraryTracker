@@ -69,12 +69,24 @@
                 <div class="export-card">
                   <div class="export-card-icon">📄</div>
                   <div class="export-card-info">
-                    <strong>CSV para Excel / Google Sheets</strong>
-                    <span>Columnas legibles: Título, Plataforma, Estado, Fecha Fin, Puntuación, Horas, Notas.</span>
+                    <strong>CSV de Videojuegos (Excel / Sheets)</strong>
+                    <span>Columnas legibles: Título, Plataforma, Estado, Formato, Préstamo, Fecha Fin, Puntuación, Horas, Notas.</span>
                   </div>
                   <button class="btn-dl" @click="exportCSV" :disabled="exporting">
                     <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                    {{ exporting === 'csv' ? 'Generando...' : 'Descargar CSV' }}
+                    {{ exporting === 'csv' ? 'Generando...' : 'Descargar CSV Juegos' }}
+                  </button>
+                </div>
+
+                <div class="export-card">
+                  <div class="export-card-icon">📚</div>
+                  <div class="export-card-info">
+                    <strong>CSV de Libros (Excel / Sheets)</strong>
+                    <span>Columnas legibles: Título, Autores, Formato, Estado, Páginas, Fecha Fin, Puntuación, Notas.</span>
+                  </div>
+                  <button class="btn-dl" @click="exportBooksCSV" :disabled="exporting">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    {{ exporting === 'books-csv' ? 'Generando...' : 'Descargar CSV Libros' }}
                   </button>
                 </div>
               </div>
@@ -1326,6 +1338,31 @@ async function exportCSV() {
     });
     const csv = [header, ...rows].join('\r\n');
     downloadBlob('\uFEFF' + csv, `librarytracker-${today()}.csv`, 'text/csv;charset=utf-8');
+  } finally {
+    exporting.value = null;
+  }
+}
+
+async function exportBooksCSV() {
+  exporting.value = 'books-csv';
+  try {
+    const books = await getBookLibraryItems();
+    const header = 'Titulo;Autores;Formato;Estado;Pagina Actual;Paginas Totales;Fecha Inicio;Fecha Fin;Puntuacion;Prestado a;Notas';
+    const rows = books.map(b => [
+      csvEscape(b.book?.title),
+      csvEscape(b.book?.authors?.join(', ')),
+      csvEscape(b.format),
+      csvEscape(b.status),
+      csvEscape(b.current_page),
+      csvEscape(b.total_pages),
+      csvEscape(b.start_date),
+      csvEscape(b.finish_date),
+      csvEscape(b.rating),
+      csvEscape(b.lent_to),
+      csvEscape(b.notes),
+    ].join(';'));
+    const csv = [header, ...rows].join('\r\n');
+    downloadBlob('\uFEFF' + csv, `librarytracker-libros-${today()}.csv`, 'text/csv;charset=utf-8');
   } finally {
     exporting.value = null;
   }

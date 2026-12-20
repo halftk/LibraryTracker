@@ -52,6 +52,8 @@ export interface BackupItem {
   owned_physical?: boolean;
   owned_digital?: boolean;
   want_physical?: boolean;
+  expected_release_date?: string | null;
+  target_price?: number | null;
 }
 
 export interface BookBackupItem {
@@ -77,6 +79,8 @@ export interface BookBackupItem {
   owned_physical?: boolean;
   owned_digital?: boolean;
   want_physical?: boolean;
+  expected_release_date?: string | null;
+  target_price?: number | null;
 }
 
 export interface DiffSummary {
@@ -132,6 +136,8 @@ export async function createBackupPayload(
     owned_physical: Boolean(item.owned_physical),
     owned_digital: Boolean(item.owned_digital),
     want_physical: Boolean(item.want_physical),
+    expected_release_date: item.expected_release_date || null,
+    target_price: item.target_price ?? null,
   }));
 
   const books: BookBackupItem[] = bookItems.map((b) => ({
@@ -154,6 +160,8 @@ export async function createBackupPayload(
     rating: b.rating ?? null,
     notes: b.notes || null,
     lent_to: b.lent_to || null,
+    expected_release_date: b.expected_release_date || null,
+    target_price: b.target_price ?? null,
   }));
 
   const serializedContent = JSON.stringify({ items, books });
@@ -315,6 +323,8 @@ function backupItemToDBItem(bItem: BackupItem, existingId?: string, createdAt?: 
     owned_physical: Boolean(bItem.owned_physical),
     owned_digital: Boolean(bItem.owned_digital),
     want_physical: bItem.owned_physical ? false : Boolean(bItem.want_physical),
+    expected_release_date: bItem.expected_release_date || null,
+    target_price: bItem.target_price ?? null,
     created_at: createdAt || now,
     updated_at: now,
     game: {
@@ -344,6 +354,8 @@ function bookBackupItemToDBBookItem(b: BookBackupItem, existingId?: string, crea
     rating: b.rating ?? null,
     notes: b.notes || null,
     lent_to: b.lent_to || null,
+    expected_release_date: b.expected_release_date || null,
+    target_price: b.target_price ?? null,
     created_at: createdAt || now,
     updated_at: now,
     book: {

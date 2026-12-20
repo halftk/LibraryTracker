@@ -48,12 +48,32 @@
           <div class="form-group">
             <label class="form-label">📍 Estado</label>
             <select v-model="form.status" class="input-field">
+              <option value="Deseado">🌟 Deseado (Lista de deseos)</option>
               <option value="Pendiente">⏳ Pendiente por leer</option>
               <option value="Leyendo">📖 Leyendo actualmente</option>
               <option value="Leído">✅ Leído (Completado)</option>
               <option value="Abandonado">❌ Abandonado</option>
               <option value="Prestado">🤝 Prestado a alguien</option>
             </select>
+          </div>
+
+          <!-- Wishlist fields (when Deseado) -->
+          <div v-if="form.status === 'Deseado'" class="form-row">
+            <div class="form-group">
+              <label class="form-label">📅 Fecha estimada de salida</label>
+              <input v-model="form.expected_release_date" type="date" class="input-field" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">💶 Precio objetivo (€)</label>
+              <input
+                v-model.number="form.target_price"
+                type="number"
+                min="0"
+                step="0.5"
+                class="input-field"
+                placeholder="Ej. 20"
+              />
+            </div>
           </div>
 
           <!-- Progress (Pages read) -->
@@ -173,6 +193,8 @@ const form = ref({
   rating: props.existingItem?.rating || null,
   lent_to: props.existingItem?.lent_to || null,
   notes: props.existingItem?.notes || null,
+  expected_release_date: props.existingItem?.expected_release_date || null,
+  target_price: props.existingItem?.target_price ?? null,
 });
 
 watch(() => props.book, (newBook) => {
@@ -212,6 +234,8 @@ async function saveItem() {
       rating: form.value.rating,
       lent_to: form.value.lent_to || null,
       notes: form.value.notes || null,
+      expected_release_date: form.value.expected_release_date || null,
+      target_price: form.value.target_price !== null && form.value.target_price !== ('' as any) ? Number(form.value.target_price) : null,
     };
 
     if (props.existingItem) {

@@ -92,15 +92,146 @@
           {{ sortOrder === 'asc' ? '↑' : '↓' }}
         </button>
       </div>
+
+      <!-- ── Barra de utilidades: Vista, Edición en lote, Ruleta Lectura ─── -->
+      <div class="library-toolbar">
+        <div class="toolbar-left">
+          <div class="view-toggle" role="group" aria-label="Modo de vista">
+            <button
+              type="button"
+              :class="['view-toggle-btn', { active: viewMode === 'grid' }]"
+              @click="setViewMode('grid')"
+              title="Vista cuadrícula de carátulas"
+            >
+              ⊞ Carátulas
+            </button>
+            <button
+              type="button"
+              :class="['view-toggle-btn', { active: viewMode === 'list' }]"
+              @click="setViewMode('list')"
+              title="Vista lista compacta"
+            >
+              ☰ Lista
+            </button>
+          </div>
+
+          <button
+            type="button"
+            :class="['toolbar-btn', { active: bulkMode }]"
+            @click="toggleBulkMode"
+            title="Seleccionar varios libros para editar en lote"
+          >
+            ☑️ {{ bulkMode ? 'Salir de selección' : 'Edición en lote' }}
+          </button>
+        </div>
+
+        <button
+          type="button"
+          class="toolbar-btn toolbar-btn-roulette"
+          @click="openReadingRoulette"
+          :disabled="items.length === 0"
+          title="Elige al azar un libro pendiente para empezar hoy"
+        >
+          🎲 ¿Qué leo hoy?
+        </button>
+      </div>
+
+      <!-- ── Barra de Edición en Lote ─── -->
+      <div v-if="bulkMode" class="bulk-bar">
+        <div class="bulk-bar-info">
+          <strong>{{ selectedIds.size }}</strong> seleccionado(s)
+          <button type="button" class="bulk-link-btn" @click="selectAllFiltered">
+            Seleccionar todos ({{ filteredItems.length }})
+          </button>
+          <button v-if="selectedIds.size > 0" type="button" class="bulk-link-btn" @click="clearSelection">
+            Deseleccionar
+          </button>
+        </div>
+        <div class="bulk-bar-actions">
+          <button type="button" class="bulk-action-btn" :disabled="selectedIds.size === 0 || bulkUpdating" @click="applyBulkBookUpdate({ format: 'Físico' })">
+            📖 Físico
+          </button>
+          <button type="button" class="bulk-action-btn" :disabled="selectedIds.size === 0 || bulkUpdating" @click="applyBulkBookUpdate({ format: 'Ebook' })">
+            📱 Ebook
+          </button>
+          <button type="button" class="bulk-action-btn" :disabled="selectedIds.size === 0 || bulkUpdating" @click="applyBulkBookUpdate({ format: 'Audiolibro' })">
+            🎧 Audiolibro
+          </button>
+          <button type="button" class="bulk-action-btn" :disabled="selectedIds.size === 0 || bulkUpdating" @click="applyBulkBookUpdate({ status: 'Leído' })">
+            ✅ Marcar Leído
+          </button>
+          <button type="button" class="bulk-action-btn bulk-danger" :disabled="selectedIds.size === 0 || bulkUpdating" @click="deleteSelectedBulk">
+            🗑️ Eliminar
+          </button>
+        </div>
+      </div>
     </div>
 
-    <!-- Book Grid -->
-    <TransitionGroup name="grid" tag="div" class="library-grid">
+    <!-- Vista Lista Compacta -->
+    <div v-if="viewMode === 'list'" class="library-list">
       <div
         v-for="item in displayedItems"
         :key="item.id"
-        :class="['book-card card', { 'is-masterpiece': item.rating === 5 }]"
+        :class="['list-row', 'card', { 'is-selected': selectedIds.has(item.id), 'is-masterpiece': item.rating === 5 }]"
+        @click="bulkMode ? toggleSelectItem(item.id) : null"
       >
+        <input
+          v-if="bulkMode"
+          type="checkbox"
+          class="bulk-checkbox"
+          :checked="selectedIds.has(item.id)"
+          @click.stop="toggleSelectItem(item.id)"
+        />
+        <img v-if="item.book.cover_url" :src="item.book.cover_url" :alt="item.book.title" class="list-thumb" loading="lazy" />
+        <div v-else class="list-thumb-placeholder">📖</div>
+
+        <div class="list-main">
+          <div class="list-title-row">
+            <span class="list-title">{{ item.book.title }}</span>
+            <span v-if="getRunBadgeInfo(item)" class="badge run-badge-inline">🔁 {{ getRunBadgeInfo(item)?.badgeText }}</span>
+          </div>
+          <div class="list-sub">
+            <span v-if="item.book.authors.length">{{ item.book.authors.join(', ') }}</span>
+            <span> · {{ formatIcon(item.format) }} {{ item.format }}</span>
+            <span v-if="item.status === 'Leyendo' && item.total_pages > 0"> · {{ item.current_page }}/{{ item.total_pages }} pág.</span>
+            <span v-else-if="item.finish_date"> · 🏁 {{ formatDateShort(item.finish_date) }}</span>
+            <span v-if="item.status === 'Deseado' && item.expected_release_date"> · 📅 Sale: {{ formatDateShort(item.expected_release_date) }}</span>
+          </div>
+        </div>
+
+        <div class="list-badges">
+          <span :class="['badge', `badge-${statusCss(item.status)}`]">{{ statusIcon(item.status) }} {{ item.status }}</span>
+          <span v-if="item.rating" class="list-rating">⭐ {{ item.rating }}/5</span>
+        </div>
+
+        <div v-if="!bulkMode" class="list-actions">
+          <button
+            v-if="item.status === 'Leyendo'"
+            class="quick-page-btn"
+            title="Sumar 10 páginas"
+            @click.stop="incrementPages(item, 10)"
+          >+10</button>
+          <button class="action-btn edit-btn" title="Editar lectura" @click="openEdit(item)">✏️</button>
+          <button class="action-btn delete-btn" title="Eliminar libro" @click="deleteItem(item.id)">🗑️</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Book Grid -->
+    <TransitionGroup v-else name="grid" tag="div" class="library-grid">
+      <div
+        v-for="item in displayedItems"
+        :key="item.id"
+        :class="['book-card card', { 'is-masterpiece': item.rating === 5, 'is-selected': selectedIds.has(item.id), 'bulk-selectable': bulkMode }]"
+        @click="bulkMode ? toggleSelectItem(item.id) : null"
+      >
+        <input
+          v-if="bulkMode"
+          type="checkbox"
+          class="bulk-checkbox card-bulk-checkbox"
+          :checked="selectedIds.has(item.id)"
+          @click.stop="toggleSelectItem(item.id)"
+        />
         <!-- Cover -->
         <div class="card-cover-wrapper">
           <img
@@ -135,18 +266,33 @@
             <span v-if="item.book.published_year"> · {{ item.book.published_year }}</span>
           </p>
 
-          <!-- Reading Progress Bar if total pages is set -->
-          <div v-if="item.status === 'Leyendo' && item.total_pages > 0" class="progress-bar-wrapper">
-            <div class="progress-info">
-              <span>{{ item.current_page }} / {{ item.total_pages }} pág.</span>
-              <span>{{ Math.round((item.current_page / item.total_pages) * 100) }}%</span>
+          <!-- Reading Progress Bar + Quick Page Buttons -->
+          <div v-if="item.status === 'Leyendo'" class="progress-bar-wrapper">
+            <template v-if="item.total_pages > 0">
+              <div class="progress-info">
+                <span>{{ item.current_page }} / {{ item.total_pages }} pág.</span>
+                <span>{{ Math.round((item.current_page / item.total_pages) * 100) }}%</span>
+              </div>
+              <div class="progress-track">
+                <div
+                  class="progress-fill"
+                  :style="{ width: `${Math.min((item.current_page / item.total_pages) * 100, 100)}%` }"
+                ></div>
+              </div>
+            </template>
+            <div v-else class="progress-info">
+              <span>Página {{ item.current_page }}</span>
             </div>
-            <div class="progress-track">
-              <div
-                class="progress-fill"
-                :style="{ width: `${Math.min((item.current_page / item.total_pages) * 100, 100)}%` }"
-              ></div>
+            <div class="quick-pages-row" @click.stop>
+              <button type="button" class="quick-page-btn" @click="incrementPages(item, 10)" title="Añadir 10 páginas">+10 pág.</button>
+              <button type="button" class="quick-page-btn" @click="incrementPages(item, 25)" title="Añadir 25 páginas">+25 pág.</button>
             </div>
+          </div>
+
+          <!-- Wishlist info (when Deseado) -->
+          <div v-else-if="item.status === 'Deseado' && (item.expected_release_date || item.target_price)" class="wishlist-info">
+            <span v-if="item.expected_release_date" class="wishlist-tag">📅 {{ formatDateShort(item.expected_release_date) }}</span>
+            <span v-if="item.target_price" class="wishlist-tag">💶 ≤ {{ item.target_price }}€</span>
           </div>
 
           <p v-else-if="item.finish_date" class="finish-date-row" title="Fecha de fin de lectura">
@@ -211,12 +357,59 @@
       @close="addingNewRunBook = null"
       @added="handleNewRunAdded"
     />
+
+    <!-- Ruleta "¿Qué leo hoy?" -->
+    <Teleport to="body">
+      <div v-if="showRouletteModal" class="roulette-overlay" @click.self="showRouletteModal = false">
+        <div class="roulette-card">
+          <button class="roulette-close" @click="showRouletteModal = false">✕</button>
+          <h3 class="roulette-title">🎲 ¿Qué leo hoy?</h3>
+
+          <label class="roulette-option">
+            <input type="checkbox" v-model="rouletteIncludeReading" @change="spinRoulette" />
+            <span>Incluir también libros «Leyendo»</span>
+          </label>
+
+          <div v-if="roulettePick" class="roulette-result">
+            <img
+              v-if="roulettePick.book.cover_url"
+              :src="roulettePick.book.cover_url"
+              :alt="roulettePick.book.title"
+              class="roulette-cover"
+            />
+            <div v-else class="roulette-cover-placeholder">📖</div>
+            <div class="roulette-info">
+              <h4>{{ roulettePick.book.title }}</h4>
+              <p class="roulette-meta">
+                <span v-if="roulettePick.book.authors.length">{{ roulettePick.book.authors.join(', ') }}</span>
+                <span v-if="roulettePick.total_pages"> · {{ roulettePick.total_pages }} pág.</span>
+              </p>
+              <span :class="['badge', `badge-${statusCss(roulettePick.status)}`]">
+                {{ statusIcon(roulettePick.status) }} {{ roulettePick.status }}
+              </span>
+            </div>
+          </div>
+          <p v-else class="roulette-empty">
+            No tienes libros pendientes para elegir ahora mismo.
+          </p>
+
+          <div class="roulette-actions">
+            <button type="button" class="btn-secondary" @click="spinRoulette" :disabled="roulettePool.length === 0">
+              🎲 Tirar otra vez ({{ roulettePool.length }})
+            </button>
+            <button v-if="roulettePick" type="button" class="btn-primary" @click="startRouletteBook">
+              📖 Abrir ficha
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
-import { getBookLibraryItems, deleteBookLibraryItem } from '../lib/localDb';
+import { getBookLibraryItems, updateBookLibraryItem, deleteBookLibraryItem, bulkPutBookLibraryItems, type DBBookLibraryItem, type BookStatus } from '../lib/localDb';
 import { triggerAutoDriveBackupIfEnabled } from '../lib/googleDrive';
 import AddBookModal from './AddBookModal.vue';
 
@@ -243,6 +436,8 @@ interface BookLibraryItem {
   rating: number | null;
   lent_to: string | null;
   notes: string | null;
+  expected_release_date?: string | null;
+  target_price?: number | null;
   created_at: string;
 }
 
@@ -259,13 +454,184 @@ const statusTabs = [
   { value: 'all', label: 'Todos', icon: '📚' },
   { value: 'Leyendo', label: 'Leyendo', icon: '📖' },
   { value: 'Pendiente', label: 'Pendientes', icon: '⏳' },
+  { value: 'Deseado', label: 'Deseados', icon: '🌟' },
   { value: 'Leído', label: 'Leídos', icon: '✅' },
   { value: 'Abandonado', label: 'Abandonados', icon: '❌' },
   { value: 'Prestado', label: 'Prestados', icon: '🤝' },
 ];
 
+// View Mode (grid | list)
+const viewMode = ref<'grid' | 'list'>(
+  typeof localStorage !== 'undefined' && localStorage.getItem('book_library_view_mode') === 'list' ? 'list' : 'grid'
+);
+
+function setViewMode(mode: 'grid' | 'list') {
+  viewMode.value = mode;
+  if (typeof localStorage !== 'undefined') {
+    localStorage.setItem('book_library_view_mode', mode);
+  }
+}
+
+// Bulk Edit Mode
+const bulkMode = ref(false);
+const bulkUpdating = ref(false);
+const selectedIds = ref<Set<string>>(new Set());
+
+function toggleBulkMode() {
+  bulkMode.value = !bulkMode.value;
+  if (!bulkMode.value) selectedIds.value = new Set();
+}
+
+function toggleSelectItem(id: string) {
+  const next = new Set(selectedIds.value);
+  if (next.has(id)) next.delete(id);
+  else next.add(id);
+  selectedIds.value = next;
+}
+
+function selectAllFiltered() {
+  selectedIds.value = new Set(filteredItems.value.map(i => i.id));
+}
+
+function clearSelection() {
+  selectedIds.value = new Set();
+}
+
+async function applyBulkBookUpdate(patch: { format?: string; status?: BookStatus }) {
+  if (selectedIds.value.size === 0 || bulkUpdating.value) return;
+  bulkUpdating.value = true;
+  try {
+    const dbItems = await getBookLibraryItems();
+    const ids = selectedIds.value;
+    const toPersist: DBBookLibraryItem[] = [];
+
+    for (const dbItem of dbItems) {
+      if (!ids.has(dbItem.id)) continue;
+      if (patch.format) dbItem.format = patch.format;
+      if (patch.status) {
+        dbItem.status = patch.status;
+        if (patch.status === 'Leído' && dbItem.total_pages > 0) {
+          dbItem.current_page = dbItem.total_pages;
+        }
+      }
+      dbItem.updated_at = new Date().toISOString();
+      toPersist.push(dbItem);
+    }
+
+    if (toPersist.length > 0) {
+      await bulkPutBookLibraryItems(toPersist);
+      items.value = items.value.map(item => {
+        if (!ids.has(item.id)) return item;
+        return {
+          ...item,
+          format: patch.format ?? item.format,
+          status: patch.status ?? item.status,
+          current_page: patch.status === 'Leído' && item.total_pages > 0 ? item.total_pages : item.current_page,
+        };
+      });
+      triggerAutoDriveBackupIfEnabled().catch(() => {});
+      window.dispatchEvent(new CustomEvent('library-updated'));
+    }
+    selectedIds.value = new Set();
+  } finally {
+    bulkUpdating.value = false;
+  }
+}
+
+async function deleteSelectedBulk() {
+  if (selectedIds.value.size === 0 || bulkUpdating.value) return;
+  if (typeof window !== 'undefined' && window.confirm) {
+    if (!window.confirm(`¿Eliminar los ${selectedIds.value.size} libros seleccionados?`)) return;
+  }
+  bulkUpdating.value = true;
+  try {
+    const ids = Array.from(selectedIds.value);
+    for (const id of ids) {
+      await deleteBookLibraryItem(id);
+    }
+    const idSet = new Set(ids);
+    items.value = items.value.filter(i => !idSet.has(i.id));
+    selectedIds.value = new Set();
+    triggerAutoDriveBackupIfEnabled().catch(() => {});
+    window.dispatchEvent(new CustomEvent('library-updated'));
+  } finally {
+    bulkUpdating.value = false;
+  }
+}
+
+// Quick page increment (+10 / +25)
+async function incrementPages(item: BookLibraryItem, delta: number) {
+  const rawNext = (item.current_page || 0) + delta;
+  const nextPage = item.total_pages > 0 ? Math.min(rawNext, item.total_pages) : rawNext;
+  try {
+    await updateBookLibraryItem(item.id, {
+      format: item.format,
+      status: item.status as BookStatus,
+      start_date: item.start_date,
+      finish_date: item.finish_date,
+      current_page: nextPage,
+      total_pages: item.total_pages,
+      rating: item.rating,
+      lent_to: item.lent_to,
+      notes: item.notes,
+      expected_release_date: item.expected_release_date ?? null,
+      target_price: item.target_price ?? null,
+    });
+    item.current_page = nextPage;
+    triggerAutoDriveBackupIfEnabled().catch(() => {});
+    window.dispatchEvent(new CustomEvent('library-updated'));
+  } catch (err) {
+    console.error('Error updating pages:', err);
+  }
+}
+
+// Reading Roulette ("¿Qué leo hoy?")
+const showRouletteModal = ref(false);
+const rouletteIncludeReading = ref(false);
+const roulettePick = ref<BookLibraryItem | null>(null);
+
+const roulettePool = computed(() => {
+  const allowed = rouletteIncludeReading.value ? ['Pendiente', 'Leyendo'] : ['Pendiente'];
+  return items.value.filter(i => {
+    if (!allowed.includes(i.status)) return false;
+    if (selectedFormat.value !== 'all' && i.format !== selectedFormat.value) return false;
+    return true;
+  });
+});
+
+function spinRoulette() {
+  const pool = roulettePool.value;
+  if (pool.length === 0) {
+    roulettePick.value = null;
+    return;
+  }
+  if (pool.length === 1) {
+    roulettePick.value = pool[0];
+    return;
+  }
+  let candidate = pool[Math.floor(Math.random() * pool.length)];
+  if (roulettePick.value && candidate.id === roulettePick.value.id) {
+    const others = pool.filter(i => i.id !== roulettePick.value!.id);
+    candidate = others[Math.floor(Math.random() * others.length)];
+  }
+  roulettePick.value = candidate;
+}
+
+function openReadingRoulette() {
+  showRouletteModal.value = true;
+  spinRoulette();
+}
+
+function startRouletteBook() {
+  if (!roulettePick.value) return;
+  const pick = roulettePick.value;
+  showRouletteModal.value = false;
+  openEdit(pick);
+}
+
 function statusCss(status: string): string {
   const map: Record<string, string> = {
+    'Deseado': 'pendiente',
     'Leyendo': 'en-curso',
     'Pendiente': 'pendiente',
     'Leído': 'jugado',
@@ -277,6 +643,7 @@ function statusCss(status: string): string {
 
 function statusIcon(status: string): string {
   const map: Record<string, string> = {
+    'Deseado': '🌟',
     'Leyendo': '📖',
     'Pendiente': '⏳',
     'Leído': '✅',
@@ -399,6 +766,8 @@ async function loadItems() {
       rating: i.rating,
       lent_to: i.lent_to,
       notes: i.notes,
+      expected_release_date: i.expected_release_date ?? null,
+      target_price: i.target_price ?? null,
       created_at: i.created_at,
     }));
   } catch (err) {
@@ -853,5 +1222,276 @@ onUnmounted(() => {
     color: var(--color-text-primary);
   }
 }
+
+.library-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-top: 0.75rem;
+}
+
+.toolbar-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.view-toggle {
+  display: inline-flex;
+  background: var(--color-bg-card);
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  padding: 0.15rem;
+}
+
+.view-toggle-btn {
+  background: transparent;
+  border: none;
+  color: var(--color-text-secondary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.35rem 0.65rem;
+  border-radius: 8px;
+  cursor: pointer;
+  font-family: var(--font-family-base);
+}
+
+.view-toggle-btn.active {
+  background: var(--color-accent-primary);
+  color: #ffffff;
+}
+
+.toolbar-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.42rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-card);
+  color: var(--color-text-secondary);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: var(--font-family-base);
+}
+
+.toolbar-btn.active {
+  background: rgba(124, 58, 237, 0.2);
+  border-color: var(--color-accent-primary);
+  color: #c4b5fd;
+}
+
+.toolbar-btn-roulette {
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.25), rgba(6, 182, 212, 0.2));
+  border-color: rgba(124, 58, 237, 0.5);
+  color: var(--color-text-primary);
+}
+
+.bulk-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+  padding: 0.75rem 1rem;
+  background: rgba(124, 58, 237, 0.12);
+  border: 1px solid rgba(124, 58, 237, 0.4);
+  border-radius: 12px;
+}
+
+.bulk-bar-info {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.85rem;
+}
+
+.bulk-link-btn {
+  background: none;
+  border: none;
+  color: var(--color-accent-cyan);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.bulk-bar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.bulk-action-btn {
+  padding: 0.35rem 0.7rem;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-secondary);
+  color: var(--color-text-primary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.bulk-action-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.bulk-danger:hover:not(:disabled) {
+  border-color: #fb7185;
+  color: #fb7185;
+}
+
+.bulk-checkbox {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--color-accent-primary);
+  cursor: pointer;
+}
+
+.card-bulk-checkbox {
+  position: absolute;
+  top: 0.6rem;
+  left: 0.6rem;
+  z-index: 25;
+}
+
+.book-card.bulk-selectable { cursor: pointer; }
+.book-card.is-selected,
+.list-row.is-selected {
+  border-color: var(--color-accent-primary) !important;
+  box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.35);
+}
+
+.quick-pages-row {
+  display: flex;
+  gap: 0.35rem;
+  margin-top: 0.45rem;
+}
+
+.quick-page-btn {
+  padding: 0.2rem 0.5rem;
+  border-radius: 6px;
+  border: 1px solid rgba(6, 182, 212, 0.4);
+  background: rgba(6, 182, 212, 0.14);
+  color: #22d3ee;
+  font-size: 0.68rem;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: var(--font-family-base);
+}
+
+.quick-page-btn:hover {
+  background: rgba(6, 182, 212, 0.25);
+}
+
+.wishlist-info {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.35rem;
+}
+
+.wishlist-tag {
+  font-size: 0.66rem;
+  font-weight: 600;
+  padding: 0.15rem 0.45rem;
+  border-radius: 9999px;
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  color: #fbbf24;
+}
+
+.library-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.list-row {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 0.65rem 0.9rem;
+  border-radius: 12px;
+}
+
+.list-thumb {
+  width: 38px;
+  height: 54px;
+  object-fit: cover;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+.list-thumb-placeholder {
+  width: 38px;
+  height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-bg-input);
+  border-radius: 6px;
+  font-size: 1.2rem;
+  flex-shrink: 0;
+}
+
+.list-main { flex: 1; min-width: 0; }
+.list-title-row { display: flex; align-items: center; gap: 0.45rem; }
+.list-title { font-size: 0.92rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.list-sub { font-size: 0.76rem; color: var(--color-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.list-badges { display: flex; align-items: center; gap: 0.4rem; }
+.list-rating { font-size: 0.75rem; font-weight: 700; color: #fbbf24; }
+.list-actions { display: flex; align-items: center; gap: 0.35rem; }
+.run-badge-inline { font-size: 0.65rem; padding: 0.1rem 0.4rem; background: rgba(124, 58, 237, 0.25); color: #c4b5fd; border-radius: 6px; }
+
+.roulette-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(0, 0, 0, 0.75);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.roulette-card {
+  position: relative;
+  width: 100%;
+  max-width: 440px;
+  background: var(--color-bg-secondary);
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  padding: 1.5rem;
+}
+
+.roulette-close {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  background: none;
+  border: none;
+  color: var(--color-text-muted);
+  font-size: 1.15rem;
+  cursor: pointer;
+}
+
+.roulette-title { font-size: 1.2rem; font-weight: 800; margin-bottom: 0.75rem; }
+.roulette-option { display: inline-flex; align-items: center; gap: 0.45rem; font-size: 0.82rem; color: var(--color-text-secondary); margin-bottom: 1.1rem; cursor: pointer; }
+.roulette-result { display: flex; gap: 1rem; align-items: center; padding: 0.9rem; background: var(--color-bg-card); border: 1px solid var(--color-border); border-radius: 12px; margin-bottom: 1.25rem; }
+.roulette-cover { width: 68px; height: 96px; object-fit: cover; border-radius: 8px; flex-shrink: 0; }
+.roulette-cover-placeholder { width: 68px; height: 96px; display: flex; align-items: center; justify-content: center; background: var(--color-bg-input); border-radius: 8px; font-size: 2rem; flex-shrink: 0; }
+.roulette-info h4 { font-size: 1rem; font-weight: 700; margin-bottom: 0.25rem; }
+.roulette-meta { font-size: 0.8rem; color: var(--color-text-secondary); margin-bottom: 0.5rem; }
+.roulette-empty { color: var(--color-text-muted); font-size: 0.88rem; margin-bottom: 1.25rem; }
+.roulette-actions { display: flex; justify-content: flex-end; gap: 0.6rem; }
 </style>
 

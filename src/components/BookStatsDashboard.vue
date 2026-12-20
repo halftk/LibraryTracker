@@ -30,6 +30,10 @@
         <span class="stat-value">{{ statusCounts['Prestado'] || 0 }}</span>
         <span class="stat-label">Prestados</span>
       </button>
+      <button type="button" class="stat-card stat-deseado" @click="selectStatus('Deseado')" title="Filtrar por Lista de Deseos">
+        <span class="stat-value">{{ statusCounts['Deseado'] || 0 }}</span>
+        <span class="stat-label">Deseados</span>
+      </button>
     </div>
 
     <!-- Objetivo Anual de Lectura -->
