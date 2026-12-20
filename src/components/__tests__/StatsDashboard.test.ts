@@ -162,4 +162,23 @@ describe('StatsDashboard.vue', () => {
     await clickableBars[0].trigger('click'); // First platform bar -> Nintendo Switch
     expect(wrapper.emitted('select-platform')).toEqual([['Nintendo Switch']]);
   });
+
+  it('collapses and expands stats section and persists preference', async () => {
+    localStorage.removeItem('stats_collapsed');
+    const wrapper = mount(StatsDashboard);
+
+    await wrapper.vm.$nextTick();
+    await wrapper.vm.$nextTick();
+
+    expect(wrapper.find('.stats-body').exists()).toBe(true);
+
+    await wrapper.find('.stats-header-toggle').trigger('click');
+    expect(wrapper.find('.stats-body').exists()).toBe(false);
+    expect(wrapper.text()).toContain('3 juegos · 2 jugados');
+    expect(localStorage.getItem('stats_collapsed')).toBe('true');
+
+    await wrapper.find('.stats-header-toggle').trigger('click');
+    expect(wrapper.find('.stats-body').exists()).toBe(true);
+    expect(localStorage.getItem('stats_collapsed')).toBe('false');
+  });
 });

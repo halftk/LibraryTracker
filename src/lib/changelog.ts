@@ -24,6 +24,7 @@ export const CHANGELOG: ReleaseEntry[] = [
       '📚 Mejoras en Libros: nueva vista Lista compacta, edición en lote y botón «🎲 ¿Qué leo hoy?» para elegir tu próxima lectura al azar.',
       '⚡ Progreso rápido de lectura: suma +10 o +25 páginas directamente desde la tarjeta del libro que estás leyendo.',
       '📄 Exportación de Libros a CSV: descarga toda tu biblioteca de libros lista para abrir en Excel o Google Sheets.',
+      '🔽 Estadísticas plegables: ahora puedes ocultar o desplegar el panel de estadísticas en un toque para evitar hacer tanto scroll en el móvil.',
     ],
   },
   {

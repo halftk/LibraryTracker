@@ -1,9 +1,25 @@
 <template>
   <div class="book-stats-dashboard">
-    <h2 class="stats-heading">
-      <span>📊</span> Estadísticas de Lectura
-    </h2>
+    <button
+      type="button"
+      class="stats-header-toggle"
+      :aria-expanded="!isCollapsed"
+      @click="toggleCollapsed"
+      :title="isCollapsed ? 'Mostrar estadísticas de lectura' : 'Ocultar estadísticas de lectura'"
+    >
+      <span class="stats-heading">
+        <span>📊</span> Estadísticas de Lectura
+        <span v-if="isCollapsed && totalItems > 0" class="stats-collapsed-summary">
+          {{ totalItems }} libros · {{ statusCounts['Leído'] || 0 }} leídos
+        </span>
+      </span>
+      <span class="stats-toggle-indicator">
+        <span>{{ isCollapsed ? 'Mostrar' : 'Ocultar' }}</span>
+        <span class="toggle-chevron" :class="{ collapsed: isCollapsed }">▾</span>
+      </span>
+    </button>
 
+    <div v-if="!isCollapsed" class="stats-body">
     <!-- Summary Cards -->
     <div class="stats-cards">
       <button type="button" class="stat-card" @click="selectStatus('all')" title="Ver todos los libros">
@@ -168,6 +184,7 @@
         <p v-else class="chart-empty">Aún no hay libros con fecha de compleción.</p>
       </div>
     </div>
+    </div>
   </div>
 </template>
 
@@ -210,6 +227,20 @@ function selectStatus(status: string) {
 }
 
 const items = ref<BookLibraryItem[]>([]);
+const isCollapsed = ref(false);
+
+function loadCollapseState() {
+  if (typeof localStorage !== 'undefined') {
+    isCollapsed.value = localStorage.getItem('book_stats_collapsed') === 'true';
+  }
+}
+
+function toggleCollapsed() {
+  isCollapsed.value = !isCollapsed.value;
+  if (typeof localStorage !== 'undefined') {
+    localStorage.setItem('book_stats_collapsed', isCollapsed.value ? 'true' : 'false');
+  }
+}
 
 // Objetivo Anual de Lectura
 const currentYear = new Date().getFullYear();
@@ -381,6 +412,7 @@ function refresh() {
 defineExpose({ refresh });
 
 onMounted(() => {
+  loadCollapseState();
   loadReadingGoal();
   loadItems();
 });
@@ -391,13 +423,65 @@ onMounted(() => {
   animation: slide-up 0.5s ease-out;
 }
 
+.stats-header-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  padding: 0.4rem 0.6rem;
+  margin: 0 -0.6rem 1rem;
+  cursor: pointer;
+  color: var(--color-text-primary);
+  font-family: var(--font-family-base);
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.stats-header-toggle:hover {
+  background: var(--color-bg-card);
+  border-color: var(--color-border);
+}
+
 .stats-heading {
   font-size: 1.5rem;
   font-weight: 700;
-  margin-bottom: 1.5rem;
+  margin: 0;
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 0.5rem;
+}
+
+.stats-collapsed-summary {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  background: var(--color-bg-card);
+  border: 1px solid var(--color-border);
+  border-radius: 9999px;
+  padding: 0.2rem 0.65rem;
+}
+
+.stats-toggle-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  flex-shrink: 0;
+}
+
+.toggle-chevron {
+  display: inline-block;
+  transition: transform 0.2s ease;
+}
+
+.toggle-chevron.collapsed {
+  transform: rotate(-90deg);
 }
 
 .stats-cards {

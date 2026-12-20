@@ -109,4 +109,17 @@ describe('BookStatsDashboard.vue', () => {
     expect(chronoChart.text()).toContain('Feb 2023');
     expect(chronoChart.text()).toContain('Ene 2023');
   });
+
+  it('collapses and expands book stats section', async () => {
+    localStorage.removeItem('book_stats_collapsed');
+    const wrapper = mount(BookStatsDashboard);
+
+    await wrapper.vm.$nextTick();
+    await wrapper.vm.$nextTick();
+
+    expect(wrapper.find('.stats-body').exists()).toBe(true);
+    await wrapper.find('.stats-header-toggle').trigger('click');
+    expect(wrapper.find('.stats-body').exists()).toBe(false);
+    expect(wrapper.text()).toContain('2 libros · 2 leídos');
+  });
 });
