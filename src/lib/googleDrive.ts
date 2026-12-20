@@ -15,6 +15,7 @@ export interface DriveBackupFile {
 const GDRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
 const STORAGE_KEY_TOKEN = 'librarytracker_gdrive_token';
 const STORAGE_KEY_LAST_BACKUP = 'librarytracker_gdrive_last_backup';
+const STORAGE_KEY_LAST_SYNCED = 'librarytracker_gdrive_last_synced';
 const STORAGE_KEY_AUTO_BACKUP = 'librarytracker_gdrive_auto_backup';
 const STORAGE_KEY_CONNECTED = 'librarytracker_gdrive_is_connected';
 
@@ -85,6 +86,20 @@ export function getLastBackupTimestamp(): string | null {
  */
 export function setLastBackupTimestamp(isoDate: string) {
   localStorage.setItem(STORAGE_KEY_LAST_BACKUP, isoDate);
+}
+
+/**
+ * Obtiene la fecha de la última sincronización (subida o restauración) con Google Drive
+ */
+export function getLastDriveSyncTimestamp(): string | null {
+  return localStorage.getItem(STORAGE_KEY_LAST_SYNCED) || getLastBackupTimestamp();
+}
+
+/**
+ * Guarda la marca de tiempo de la última sincronización con Google Drive
+ */
+export function setLastDriveSyncTimestamp(isoDate: string) {
+  localStorage.setItem(STORAGE_KEY_LAST_SYNCED, isoDate);
 }
 
 /**
@@ -294,7 +309,9 @@ export async function uploadDriveBackup(
   }
 
   const uploadedFile: DriveBackupFile = await res.json();
-  setLastBackupTimestamp(now.toISOString());
+  const syncTimestamp = uploadedFile.createdTime || now.toISOString();
+  setLastBackupTimestamp(syncTimestamp);
+  setLastDriveSyncTimestamp(syncTimestamp);
 
   // Aplicar rotación: Conservar solo las últimas 5 copias
   try {
@@ -383,4 +400,75 @@ export async function triggerAutoDriveBackupIfEnabled() {
   } catch (err) {
     console.warn('⚠️ No se pudo completar la copia automática silenciosa:', err);
   }
+}
+
+/**
+ * Comprueba silenciosamente al abrir la app si existe una copia en Google Drive
+ * más reciente que la última sincronización de este dispositivo.
+ * Nunca abre popups de OAuth; devuelve null si no está conectado o no hay token silencioso.
+ */
+export async function checkNewerDriveBackup(): Promise<DriveBackupFile | null> {
+  try {
+    if (typeof window === 'undefined' || !isDriveConnectedInStorage()) return null;
+
+    const token = await ensureValidDriveToken(true);
+    if (!token) return null;
+
+    const files = await listDriveBackups(token);
+    if (files.length === 0) return null;
+
+    const latest = files[0];
+    const latestTime = new Date(latest.createdTime).getTime();
+    if (isNaN(latestTime)) return null;
+
+    const lastSyncedIso = getLastDriveSyncTimestamp();
+    if (!lastSyncedIso) {
+      return latest;
+    }
+
+    const lastSyncedTime = new Date(lastSyncedIso).getTime();
+    // Tolerancia de 5 segundos para evitar falsos positivos tras una subida reciente
+    if (isNaN(lastSyncedTime) || latestTime > lastSyncedTime + 5000) {
+      return latest;
+    }
+
+    return null;
+  } catch (err) {
+    console.warn('⚠️ No se pudo comprobar si hay copias más recientes en Google Drive:', err);
+    return null;
+  }
+}
+
+/**
+ * Descarga, valida y restaura una copia concreta de Google Drive en la BD local.
+ */
+export async function restoreDriveBackupById(
+  file: DriveBackupFile
+): Promise<{ added: number; updated: number; booksRestored: number }> {
+  let token = await ensureValidDriveToken(true);
+  if (!token) {
+    token = await requestGoogleDriveAccess();
+  }
+
+  const rawData = await downloadDriveBackup(token, file.id);
+  const { validateBackupPayload, executeRestore } = await import('./backupService');
+
+  const validation = await validateBackupPayload(rawData);
+  if (!validation.valid || !validation.payload) {
+    throw new Error(validation.error || 'La copia de Google Drive no es válida.');
+  }
+
+  const res = await executeRestore(
+    validation.payload.items,
+    'overwrite',
+    undefined,
+    validation.payload.books || []
+  );
+
+  setLastDriveSyncTimestamp(file.createdTime || new Date().toISOString());
+  return {
+    added: res.added,
+    updated: res.updated,
+    booksRestored: res.booksRestored,
+  };
 }

@@ -574,6 +574,7 @@ import {
   getSavedDriveToken,
   clearDriveToken,
   getLastBackupTimestamp,
+  setLastDriveSyncTimestamp,
   isAutoBackupEnabled,
   setAutoBackupEnabled,
   type DriveBackupFile,
@@ -925,6 +926,9 @@ async function runJsonRestore() {
 
     importedCount.value = res.added;
     updatedCount.value = res.updated;
+    if (selectedDriveFile.value?.createdTime) {
+      setLastDriveSyncTimestamp(selectedDriveFile.value.createdTime);
+    }
     importDone.value = true;
   } catch (err: any) {
     importError.value = err.message || 'Falló la restauración.';

@@ -1,5 +1,24 @@
 <template>
   <div class="app-shell">
+    <!-- Banner discreto de copia más reciente en Google Drive -->
+    <div v-if="newerDriveBackup" class="drive-sync-banner" role="status">
+      <div class="drive-sync-info">
+        <span class="drive-sync-icon">☁️</span>
+        <span>
+          Hay una copia más reciente en Google Drive
+          <strong v-if="newerDriveBackup.createdTime">({{ formatSyncDate(newerDriveBackup.createdTime) }})</strong>
+        </span>
+      </div>
+      <div class="drive-sync-actions">
+        <button class="drive-sync-btn" @click="syncFromDrive" :disabled="syncingFromDrive">
+          {{ syncingFromDrive ? 'Sincronizando...' : 'Sincronizar ahora' }}
+        </button>
+        <button class="drive-sync-dismiss" @click="newerDriveBackup = null" title="Ocultar aviso" aria-label="Ocultar aviso">
+          ✕
+        </button>
+      </div>
+    </div>
+
     <!-- Selector Global: Videojuegos | Libros -->
     <div class="mode-tabs-container">
       <button
@@ -58,6 +77,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue';
 import { requestPersistentStorage } from '../lib/localDb';
+import { checkNewerDriveBackup, restoreDriveBackupById, type DriveBackupFile } from '../lib/googleDrive';
 import LibraryGrid from './LibraryGrid.vue';
 import StatsDashboard from './StatsDashboard.vue';
 import BookGrid from './BookGrid.vue';
@@ -87,6 +107,35 @@ function refreshAll() {
 }
 
 const updateAvailable = ref(false);
+const newerDriveBackup = ref<DriveBackupFile | null>(null);
+const syncingFromDrive = ref(false);
+
+function formatSyncDate(iso: string): string {
+  try {
+    return new Intl.DateTimeFormat('es-ES', {
+      day: '2-digit',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(new Date(iso));
+  } catch {
+    return iso;
+  }
+}
+
+async function syncFromDrive() {
+  if (!newerDriveBackup.value || syncingFromDrive.value) return;
+  syncingFromDrive.value = true;
+  try {
+    await restoreDriveBackupById(newerDriveBackup.value);
+    newerDriveBackup.value = null;
+    refreshAll();
+  } catch (err: any) {
+    alert('⚠️ No se pudo sincronizar desde Google Drive: ' + (err?.message || 'Inténtalo de nuevo.'));
+  } finally {
+    syncingFromDrive.value = false;
+  }
+}
 
 const applyUpdate = () => {
   if (typeof window !== 'undefined') {
@@ -112,6 +161,13 @@ onMounted(() => {
 
   window.addEventListener('app-update-available', handleUpdateAvailable);
   window.addEventListener('library-updated', refreshAll);
+
+  // Comprobar silenciosamente si hay una copia más reciente en Google Drive
+  checkNewerDriveBackup()
+    .then((file) => {
+      if (file) newerDriveBackup.value = file;
+    })
+    .catch(() => {});
 });
 
 onUnmounted(() => {
@@ -123,6 +179,75 @@ onUnmounted(() => {
 <style scoped>
 .app-shell {
   width: 100%;
+}
+
+.drive-sync-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding: 0.75rem 1.1rem;
+  margin-bottom: 1.25rem;
+  background: linear-gradient(135deg, rgba(6, 182, 212, 0.12), rgba(124, 58, 237, 0.14));
+  border: 1px solid rgba(6, 182, 212, 0.35);
+  border-radius: 12px;
+  font-size: 0.875rem;
+  color: var(--color-text-primary);
+  animation: slide-up 0.35s ease-out;
+}
+
+.drive-sync-info {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.drive-sync-icon {
+  font-size: 1.1rem;
+}
+
+.drive-sync-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.drive-sync-btn {
+  background: linear-gradient(135deg, var(--color-accent-cyan), var(--color-accent-primary));
+  color: #ffffff;
+  border: none;
+  padding: 0.45rem 0.9rem;
+  border-radius: 8px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.15s ease, opacity 0.15s ease;
+  font-family: var(--font-family-base);
+}
+
+.drive-sync-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.drive-sync-btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.drive-sync-dismiss {
+  background: transparent;
+  border: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  font-size: 0.95rem;
+  padding: 0.25rem 0.4rem;
+  border-radius: 6px;
+}
+
+.drive-sync-dismiss:hover {
+  color: var(--color-text-primary);
+  background: rgba(255, 255, 255, 0.08);
 }
 
 .divider {
