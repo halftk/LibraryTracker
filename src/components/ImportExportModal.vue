@@ -48,7 +48,7 @@
                   </div>
                 </div>
                 <button class="btn-gdrive-action" @click="handleUploadToDrive" :disabled="gdriveSyncing">
-                  <span v-if="gdriveSyncing" class="spinner">⏳ Sincronizando...</span>
+                  <span v-if="gdriveSyncing"><span class="spinner">⏳</span> Sincronizando...</span>
                   <span v-else>☁️ Copiar a Google Drive Ahora</span>
                 </button>
               </div>

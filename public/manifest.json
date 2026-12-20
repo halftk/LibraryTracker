@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "LibraryTracker — Tu Biblioteca de Videojuegos y Libros",
-  "short_name": "LibraryTracker",
+  "name": "Library Tracker — Tu Biblioteca de Videojuegos y Libros",
+  "short_name": "Library Tracker",
   "description": "Gestiona tu colección personal de videojuegos y libros en local con respaldo en Google Drive.",
   "start_url": "/",
   "scope": "/",

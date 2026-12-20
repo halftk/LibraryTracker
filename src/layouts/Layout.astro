@@ -7,7 +7,7 @@ interface Props {
   description?: string;
 }
 
-const { title = 'LibraryTracker', description = 'Gestiona tu biblioteca de videojuegos' } = Astro.props;
+const { title = 'Library Tracker', description = 'Gestiona tu biblioteca de videojuegos' } = Astro.props;
 const googleClientId =
   process.env.GOOGLE_CLIENT_ID ||
   process.env.PUBLIC_GOOGLE_CLIENT_ID ||
@@ -30,7 +30,7 @@ const googleClientId =
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="LibraryTracker" />
+    <meta name="apple-mobile-web-app-title" content="Library Tracker" />
 
     <script is:inline define:vars={{ googleClientId }}>
       window.__GOOGLE_CLIENT_ID = googleClientId || '';
@@ -86,7 +86,7 @@ const googleClientId =
         <!-- Logo: solo icono en móvil, icono+nombre en desktop -->
         <a href="/" class="nav-logo">
           <span class="nav-logo-icon">🎮</span>
-          <span class="nav-logo-text">LibraryTracker</span>
+          <span class="nav-logo-text">Library Tracker</span>
         </a>
 
         <!-- Sólo UserMenu (avatar + logout) -->
