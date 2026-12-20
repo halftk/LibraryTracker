@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   checkNewerDriveBackup,
   restoreDriveBackupById,
+  requestGoogleDriveAccess,
   saveDriveToken,
   setLastDriveSyncTimestamp,
   getLastDriveSyncTimestamp,
@@ -114,5 +115,25 @@ describe('googleDrive sync helpers', () => {
     const stored = await getLibraryItems();
     expect(stored).toHaveLength(1);
     expect(stored[0].game?.title).toBe('Portal 2');
+  });
+
+  it('rejects cleanly when Chrome blocks the OAuth popup (popup_failed_to_open)', async () => {
+    (window as any).google = {
+      accounts: {
+        oauth2: {
+          initTokenClient: vi.fn((cfg: any) => ({
+            requestAccessToken: () => {
+              cfg.error_callback({ type: 'popup_failed_to_open' });
+            },
+          })),
+        },
+      },
+    };
+
+    await expect(requestGoogleDriveAccess('test-client-id', false)).rejects.toThrow(
+      /bloqueó la ventana emergente/i
+    );
+
+    delete (window as any).google;
   });
 });

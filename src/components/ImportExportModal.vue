@@ -565,6 +565,7 @@ import {
   type DiffSummary,
 } from '../lib/backupService';
 import {
+  preloadGoogleDriveAuth,
   requestGoogleDriveAccess,
   ensureValidDriveToken,
   isDriveConnectedInStorage,
@@ -672,6 +673,7 @@ const processedCount = ref(0);
 const importError = ref('');
 
 onMounted(async () => {
+  preloadGoogleDriveAuth().catch(() => {});
   if (isDriveConnectedInStorage()) {
     driveConnected.value = true;
     const token = await ensureValidDriveToken(true);
@@ -729,7 +731,7 @@ async function loadDriveBackups() {
   driveError.value = '';
   loadingDriveList.value = true;
   try {
-    let token = await ensureValidDriveToken(true);
+    let token = getSavedDriveToken();
     if (!token) {
       token = await requestGoogleDriveAccess();
     }
@@ -748,7 +750,7 @@ async function handleUploadToDrive() {
   gdriveSyncing.value = true;
   driveError.value = '';
   try {
-    let token = await ensureValidDriveToken(true);
+    let token = getSavedDriveToken();
     if (!token) {
       token = await requestGoogleDriveAccess();
     }

@@ -130,53 +130,133 @@ export function setCustomClientId(clientId: string) {
   }
 }
 
+let cachedGoogleClientId: string | null = null;
+let gisScriptPromise: Promise<void> | null = null;
+
+function getSyncGoogleClientId(clientId?: string): string {
+  return (
+    clientId ||
+    getCustomClientId() ||
+    cachedGoogleClientId ||
+    import.meta.env.GOOGLE_CLIENT_ID ||
+    import.meta.env.PUBLIC_GOOGLE_CLIENT_ID ||
+    ''
+  ).trim();
+}
+
+function loadGisScript(): Promise<void> {
+  if (typeof window === 'undefined') {
+    return Promise.reject(new Error('Google Identity Services solo está disponible en el navegador.'));
+  }
+  if (typeof (window as any).google !== 'undefined' && (window as any).google.accounts?.oauth2) {
+    return Promise.resolve();
+  }
+  if (gisScriptPromise) return gisScriptPromise;
+
+  gisScriptPromise = new Promise<void>((resolve, reject) => {
+    const existing = document.querySelector('script[src="https://accounts.google.com/gsi/client"]') as HTMLScriptElement | null;
+    if (existing) {
+      if (typeof (window as any).google !== 'undefined' && (window as any).google.accounts?.oauth2) {
+        resolve();
+        return;
+      }
+      existing.addEventListener('load', () => resolve(), { once: true });
+      existing.addEventListener('error', () => {
+        gisScriptPromise = null;
+        reject(new Error('No se pudo cargar la librería Google Identity Services.'));
+      }, { once: true });
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.defer = true;
+    script.onload = () => resolve();
+    script.onerror = () => {
+      gisScriptPromise = null;
+      reject(new Error('No se pudo cargar la librería Google Identity Services.'));
+    };
+    document.head.appendChild(script);
+  });
+
+  return gisScriptPromise;
+}
+
+/**
+ * Precarga el Client ID y la librería Google Identity Services en segundo plano
+ * para que al pulsar "Conectar Google Drive" el popup se abra de forma síncrona
+ * dentro del gesto del usuario (evitando el bloqueo de popups en Chrome de escritorio).
+ */
+export async function preloadGoogleDriveAuth(): Promise<void> {
+  if (typeof window === 'undefined') return;
+  const tasks: Promise<unknown>[] = [loadGisScript().catch(() => {})];
+
+  if (!getSyncGoogleClientId()) {
+    tasks.push(
+      fetch('/api/config/google-client-id')
+        .then(async (res) => {
+          if (res.ok) {
+            const data = await res.json();
+            if (data.clientId) cachedGoogleClientId = String(data.clientId).trim();
+          }
+        })
+        .catch(() => {})
+    );
+  }
+
+  await Promise.all(tasks);
+}
+
 /**
  * Solicita autorización del usuario con Google Identity Services (GIS)
  * Abre el popup oficial de Google OAuth o intenta renovación silenciosa si silent = true
  */
-export async function requestGoogleDriveAccess(clientId?: string, silent: boolean = false): Promise<string> {
-  let gClientId =
-    clientId ||
-    getCustomClientId() ||
-    import.meta.env.GOOGLE_CLIENT_ID ||
-    import.meta.env.PUBLIC_GOOGLE_CLIENT_ID;
+export function requestGoogleDriveAccess(clientId?: string, silent: boolean = false): Promise<string> {
+  const syncClientId = getSyncGoogleClientId(clientId);
+  const gisReady =
+    typeof window !== 'undefined' &&
+    typeof (window as any).google !== 'undefined' &&
+    Boolean((window as any).google.accounts?.oauth2);
 
-  if (!gClientId) {
-    try {
-      const res = await fetch('/api/config/google-client-id');
-      if (res.ok) {
-        const data = await res.json();
-        if (data.clientId) gClientId = data.clientId;
+  // Camino rápido síncrono: preserva el gesto de clic del usuario para Chrome Desktop
+  if (syncClientId && gisReady) {
+    return new Promise((resolve, reject) => {
+      initOAuthFlow(syncClientId, resolve, reject, silent);
+    });
+  }
+
+  // Fallback asíncrono si aún no se había precargado
+  return (async () => {
+    let gClientId = syncClientId;
+
+    if (!gClientId) {
+      try {
+        const res = await fetch('/api/config/google-client-id');
+        if (res.ok) {
+          const data = await res.json();
+          if (data.clientId) {
+            gClientId = String(data.clientId).trim();
+            cachedGoogleClientId = gClientId;
+          }
+        }
+      } catch {
+        // Fallback
       }
-    } catch {
-      // Fallback
     }
-  }
 
-  if (!gClientId || !gClientId.trim()) {
-    throw new Error(
-      'Falta la clave Client ID de Google OAuth. Configura GOOGLE_CLIENT_ID en tu archivo .env o en Vercel.'
-    );
-  }
+    if (!gClientId) {
+      throw new Error(
+        'Falta la clave Client ID de Google OAuth. Configura GOOGLE_CLIENT_ID en tu archivo .env o en Vercel.'
+      );
+    }
 
-  return new Promise((resolve, reject) => {
-    // Verificar que la librería GIS esté disponible o cargarla dinámicamente
-    if (typeof (window as any).google === 'undefined' || !(window as any).google.accounts?.oauth2) {
-      const script = document.createElement('script');
-      script.src = 'https://accounts.google.com/gsi/client';
-      script.async = true;
-      script.defer = true;
-      script.onload = () => {
-        initOAuthFlow(gClientId, resolve, reject, silent);
-      };
-      script.onerror = () => {
-        reject(new Error('No se pudo cargar la librería Google Identity Services.'));
-      };
-      document.head.appendChild(script);
-    } else {
+    await loadGisScript();
+
+    return new Promise<string>((resolve, reject) => {
       initOAuthFlow(gClientId, resolve, reject, silent);
-    }
-  });
+    });
+  })();
 }
 
 function initOAuthFlow(
@@ -185,22 +265,64 @@ function initOAuthFlow(
   reject: (err: Error) => void,
   silent: boolean = false
 ) {
+  let settled = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+
+  const finishResolve = (token: string) => {
+    if (settled) return;
+    settled = true;
+    if (timer) clearTimeout(timer);
+    resolve(token);
+  };
+
+  const finishReject = (err: Error) => {
+    if (settled) return;
+    settled = true;
+    if (timer) clearTimeout(timer);
+    reject(err);
+  };
+
+  if (silent) {
+    timer = setTimeout(() => {
+      finishReject(new Error('Tiempo de espera agotado al renovar la sesión de Google Drive.'));
+    }, 8000);
+  }
+
   try {
     const tokenClient = (window as any).google.accounts.oauth2.initTokenClient({
       client_id: clientId,
       scope: GDRIVE_SCOPE,
       callback: (response: any) => {
         if (response.error) {
-          reject(new Error(`Error de autenticación con Google: ${response.error}`));
+          finishReject(new Error(`Error de autenticación con Google: ${response.error}`));
           return;
         }
         if (response.access_token) {
-          const expiresIn = response.expires_in ? parseInt(response.expires_in) : 3600;
+          const expiresIn = response.expires_in ? parseInt(response.expires_in, 10) : 3600;
           saveDriveToken(response.access_token, expiresIn);
-          resolve(response.access_token);
+          finishResolve(response.access_token);
         } else {
-          reject(new Error('No se recibió el token de acceso de Google.'));
+          finishReject(new Error('No se recibió el token de acceso de Google.'));
         }
+      },
+      error_callback: (err: any) => {
+        if (err?.type === 'popup_failed_to_open') {
+          finishReject(
+            new Error(
+              'El navegador bloqueó la ventana emergente de Google. Permite los popups para este sitio en la barra de direcciones y vuelve a intentarlo.'
+            )
+          );
+          return;
+        }
+        if (err?.type === 'popup_closed') {
+          finishReject(
+            new Error('Se cerró la ventana de Google antes de completar la conexión.')
+          );
+          return;
+        }
+        finishReject(
+          new Error(err?.message || `Error al abrir el inicio de sesión de Google (${err?.type || 'desconocido'}).`)
+        );
       },
     });
 
@@ -210,7 +332,7 @@ function initOAuthFlow(
       tokenClient.requestAccessToken({ prompt: 'consent' });
     }
   } catch (err: any) {
-    reject(err);
+    finishReject(err instanceof Error ? err : new Error(String(err)));
   }
 }
 
