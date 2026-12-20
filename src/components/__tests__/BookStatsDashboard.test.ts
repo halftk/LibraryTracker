@@ -88,4 +88,25 @@ describe('BookStatsDashboard.vue', () => {
 
     expect(wrapper.emitted('select-status')).toEqual([['Leído'], ['Pendiente']]);
   });
+
+  it('displays annual reading goal, allows editing it, and renders chronological monthly chart', async () => {
+    const wrapper = mount(BookStatsDashboard);
+
+    await wrapper.vm.$nextTick();
+    await wrapper.vm.$nextTick();
+
+    const goalCard = wrapper.find('[data-testid="reading-goal-card"]');
+    expect(goalCard.exists()).toBe(true);
+    expect(goalCard.text()).toContain('Objetivo de lectura');
+
+    await goalCard.find('.goal-edit-btn').trigger('click');
+    await goalCard.find('.goal-input').setValue(24);
+    await goalCard.find('.goal-edit-form').trigger('submit');
+    expect(goalCard.text()).toContain('de 24 libros leídos');
+
+    const chronoChart = wrapper.find('[data-testid="book-chart-chronological"]');
+    expect(chronoChart.exists()).toBe(true);
+    expect(chronoChart.text()).toContain('Feb 2023');
+    expect(chronoChart.text()).toContain('Ene 2023');
+  });
 });

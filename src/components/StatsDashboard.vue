@@ -79,12 +79,15 @@
       <div class="chart-card card">
         <h3 class="chart-title">🎮 Por Plataforma</h3>
         <div class="bar-chart">
-          <div
+          <button
             v-for="(count, platform) in platformCounts"
             :key="platform"
-            class="bar-item"
+            type="button"
+            class="bar-item bar-item-clickable"
+            @click="selectPlatform(String(platform))"
+            :title="`Filtrar juegos de ${formatPlatformLabel(String(platform))}`"
           >
-            <span class="bar-label">{{ formatPlatformLabel(platform) }}</span>
+            <span class="bar-label">{{ formatPlatformLabel(String(platform)) }}</span>
             <div class="bar-track">
               <div
                 class="bar-fill bar-fill-platform"
@@ -92,7 +95,7 @@
               ></div>
             </div>
             <span class="bar-value">{{ count }}</span>
-          </div>
+          </button>
         </div>
       </div>
 
@@ -100,10 +103,13 @@
       <div class="chart-card card">
         <h3 class="chart-title">🏷️ Por Género</h3>
         <div class="bar-chart">
-          <div
+          <button
             v-for="(count, genre) in genreCounts"
             :key="genre"
-            class="bar-item"
+            type="button"
+            class="bar-item bar-item-clickable"
+            @click="selectGenre(String(genre))"
+            :title="`Filtrar juegos de género ${genre}`"
           >
             <span class="bar-label">{{ genre }}</span>
             <div class="bar-track">
@@ -113,7 +119,7 @@
               ></div>
             </div>
             <span class="bar-value">{{ count }}</span>
-          </div>
+          </button>
         </div>
       </div>
 
@@ -121,10 +127,13 @@
       <div class="chart-card card" data-testid="chart-release-year">
         <h3 class="chart-title">📅 Por Año de Lanzamiento</h3>
         <div v-if="releaseYearEntries.length > 0" class="bar-chart">
-          <div
+          <button
             v-for="entry in releaseYearEntries"
             :key="entry.year"
-            class="bar-item"
+            type="button"
+            class="bar-item bar-item-clickable"
+            @click="selectYear(String(entry.year))"
+            :title="`Filtrar juegos del año ${entry.year}`"
           >
             <span class="bar-label">{{ entry.year }}</span>
             <div class="bar-track">
@@ -134,7 +143,7 @@
               ></div>
             </div>
             <span class="bar-value">{{ entry.count }}</span>
-          </div>
+          </button>
         </div>
         <p v-else class="chart-empty">Sin datos de año de lanzamiento.</p>
       </div>
@@ -197,6 +206,9 @@ interface LibraryItem {
 const emit = defineEmits<{
   (e: 'select-status', status: string): void;
   (e: 'select-format', format: 'physical' | 'digital' | 'want_physical'): void;
+  (e: 'select-platform', platform: string): void;
+  (e: 'select-genre', genre: string): void;
+  (e: 'select-year', year: string): void;
 }>();
 
 function selectStatus(status: string) {
@@ -205,6 +217,18 @@ function selectStatus(status: string) {
 
 function selectFormat(format: 'physical' | 'digital' | 'want_physical') {
   emit('select-format', format);
+}
+
+function selectPlatform(platform: string) {
+  emit('select-platform', platform);
+}
+
+function selectGenre(genre: string) {
+  emit('select-genre', genre);
+}
+
+function selectYear(year: string) {
+  emit('select-year', year);
 }
 
 const items = ref<LibraryItem[]>([]);
@@ -524,6 +548,27 @@ onMounted(() => {
   grid-template-columns: 100px 1fr 40px;
   align-items: center;
   gap: 0.75rem;
+}
+
+.bar-item-clickable {
+  width: 100%;
+  background: transparent;
+  border: none;
+  padding: 0.2rem 0.35rem;
+  margin: -0.2rem -0.35rem;
+  border-radius: 8px;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.15s ease;
+  font-family: var(--font-family-base);
+}
+
+.bar-item-clickable:hover {
+  background: rgba(124, 58, 237, 0.12);
+}
+
+.bar-item-clickable:hover .bar-label {
+  color: var(--color-text-primary);
 }
 
 .bar-label {

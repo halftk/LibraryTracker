@@ -47,6 +47,16 @@
           <option value="none">❓ Sin formato</option>
         </select>
 
+        <select v-model="selectedPlatform" class="input-field filter-select-mobile filter-platform-mobile">
+          <option value="all">🕹️ Plataforma (Todas)</option>
+          <option v-for="p in availablePlatforms" :key="p" :value="p">{{ formatPlatformLabel(p) }}</option>
+        </select>
+
+        <select v-model="selectedGenre" class="input-field filter-select-mobile filter-genre-mobile">
+          <option value="all">🏷️ Género (Todos)</option>
+          <option v-for="g in availableGenres" :key="g" :value="g">{{ g }}</option>
+        </select>
+
         <select v-model="sortBy" class="input-field filter-select-mobile">
           <option value="recent">⚡ Predeterminado</option>
           <option value="finish_date">🏁 Compleción</option>
@@ -108,6 +118,18 @@
           <option value="none">❓ Sin formato</option>
         </select>
 
+        <!-- Selector de Plataforma -->
+        <select v-model="selectedPlatform" class="input-field filter-select filter-platform">
+          <option value="all">🕹️ Todas las plataformas</option>
+          <option v-for="p in availablePlatforms" :key="p" :value="p">{{ formatPlatformLabel(p) }}</option>
+        </select>
+
+        <!-- Selector de Género -->
+        <select v-model="selectedGenre" class="input-field filter-select filter-genre">
+          <option value="all">🏷️ Todos los géneros</option>
+          <option v-for="g in availableGenres" :key="g" :value="g">{{ g }}</option>
+        </select>
+
         <!-- Selector de Criterio de Ordenación -->
         <select v-model="sortBy" class="input-field filter-select">
           <option value="recent">⚡ Predeterminado (Pendientes + Recién completados)</option>
@@ -143,15 +165,154 @@
           ✕
         </button>
       </div>
+
+      <!-- ── Barra de utilidades: Vista, Edición en lote, Ruleta Backlog ─── -->
+      <div class="library-toolbar">
+        <div class="toolbar-left">
+          <!-- Conmutador Carátulas / Lista -->
+          <div class="view-toggle" role="group" aria-label="Modo de vista">
+            <button
+              type="button"
+              :class="['view-toggle-btn', { active: viewMode === 'grid' }]"
+              @click="setViewMode('grid')"
+              title="Vista cuadrícula de carátulas"
+            >
+              ⊞ Carátulas
+            </button>
+            <button
+              type="button"
+              :class="['view-toggle-btn', { active: viewMode === 'list' }]"
+              @click="setViewMode('list')"
+              title="Vista lista compacta"
+            >
+              ☰ Lista
+            </button>
+          </div>
+
+          <button
+            type="button"
+            :class="['toolbar-btn', { active: bulkMode }]"
+            @click="toggleBulkMode"
+            title="Seleccionar varios juegos para editar su formato en lote"
+          >
+            ☑️ {{ bulkMode ? 'Salir de selección' : 'Edición en lote' }}
+          </button>
+
+          <button
+            v-if="hasActiveSecondaryFilters"
+            type="button"
+            class="toolbar-btn toolbar-btn-reset"
+            @click="resetAllFilters"
+            title="Restablecer todos los filtros"
+          >
+            ✕ Limpiar filtros
+          </button>
+        </div>
+
+        <button
+          type="button"
+          class="toolbar-btn toolbar-btn-roulette"
+          @click="openBacklogRoulette"
+          :disabled="items.length === 0"
+          title="Elige al azar un juego pendiente para jugar hoy"
+        >
+          🎲 ¿A qué juego hoy?
+        </button>
+      </div>
+
+      <!-- ── Barra de Edición en Lote (Bulk Actions) ─── -->
+      <div v-if="bulkMode" class="bulk-bar">
+        <div class="bulk-bar-info">
+          <strong>{{ selectedIds.size }}</strong> seleccionado(s)
+          <button type="button" class="bulk-link-btn" @click="selectAllFiltered">
+            Seleccionar todos ({{ filteredItems.length }})
+          </button>
+          <button v-if="selectedIds.size > 0" type="button" class="bulk-link-btn" @click="clearSelection">
+            Deseleccionar
+          </button>
+        </div>
+        <div class="bulk-bar-actions">
+          <button type="button" class="bulk-action-btn bulk-physical" :disabled="selectedIds.size === 0 || bulkUpdating" @click="applyBulkFormat('physical')">
+            💿 +Físico
+          </button>
+          <button type="button" class="bulk-action-btn bulk-digital" :disabled="selectedIds.size === 0 || bulkUpdating" @click="applyBulkFormat('digital')">
+            ☁️ +Digital
+          </button>
+          <button type="button" class="bulk-action-btn bulk-want" :disabled="selectedIds.size === 0 || bulkUpdating" @click="applyBulkFormat('want_physical')">
+            🛒 +Quiero físico
+          </button>
+          <button type="button" class="bulk-action-btn" :disabled="selectedIds.size === 0 || bulkUpdating" @click="applyBulkFormat('clear')">
+            🧹 Quitar formato
+          </button>
+          <button type="button" class="bulk-action-btn bulk-danger" :disabled="selectedIds.size === 0 || bulkUpdating" @click="deleteSelectedBulk">
+            🗑️ Eliminar
+          </button>
+        </div>
+      </div>
     </div>
 
-    <!-- Grid -->
-    <TransitionGroup name="grid" tag="div" class="library-grid">
+    <!-- Vista Lista Compacta -->
+    <div v-if="viewMode === 'list'" class="library-list">
       <div
         v-for="item in displayedItems"
         :key="item.id"
-        :class="['card', 'game-card', { 'is-masterpiece': item.rating === 5 }]"
+        :class="['list-row', 'card', { 'is-selected': selectedIds.has(item.id), 'is-masterpiece': item.rating === 5 }]"
+        @click="bulkMode ? toggleSelectItem(item.id) : null"
       >
+        <input
+          v-if="bulkMode"
+          type="checkbox"
+          class="bulk-checkbox"
+          :checked="selectedIds.has(item.id)"
+          @click.stop="toggleSelectItem(item.id)"
+        />
+        <img v-if="item.game.cover_url" :src="item.game.cover_url" :alt="item.game.title" class="list-thumb" loading="lazy" />
+        <div v-else class="list-thumb-placeholder">🎮</div>
+
+        <div class="list-main">
+          <div class="list-title-row">
+            <span class="list-title">{{ item.game.title }}</span>
+            <span v-if="getRunBadgeInfo(item)" class="badge run-badge-inline">🔁 {{ getRunBadgeInfo(item)?.badgeText }}</span>
+          </div>
+          <div class="list-sub">
+            <span>{{ formatPlatformLabel(item.platform) }}</span>
+            <span v-if="item.game.release_year"> · {{ item.game.release_year }}</span>
+            <span v-if="item.finish_date"> · 🏁 {{ formatDateShort(item.finish_date) }}</span>
+            <span v-if="item.playtime_hours"> · ⏱️ {{ item.playtime_hours }}h</span>
+            <span v-if="item.lent_to"> · 🤝 {{ item.lent_to }}</span>
+          </div>
+        </div>
+
+        <div class="list-badges">
+          <span :class="['badge', `badge-${statusCss(item.status)}`]">{{ statusIcon(item.status) }} {{ item.status }}</span>
+          <span v-if="item.owned_physical" class="format-badge format-badge-physical">💿 Físico</span>
+          <span v-if="item.owned_digital" class="format-badge format-badge-digital">☁️ Digital</span>
+          <span v-if="item.want_physical && !item.owned_physical" class="format-badge format-badge-want">🛒 Quiero físico</span>
+          <span v-if="item.rating" class="list-rating">⭐ {{ item.rating }}/5</span>
+        </div>
+
+        <div v-if="!bulkMode" class="list-actions">
+          <button class="action-btn edit-btn" title="Editar partida" @click="openEdit(item)">✏️</button>
+          <button class="action-btn delete-btn" title="Eliminar partida" @click="deleteItem(item.id)">🗑️</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Grid -->
+    <TransitionGroup v-else name="grid" tag="div" class="library-grid">
+      <div
+        v-for="item in displayedItems"
+        :key="item.id"
+        :class="['card', 'game-card', { 'is-masterpiece': item.rating === 5, 'is-selected': selectedIds.has(item.id), 'bulk-selectable': bulkMode }]"
+        @click="bulkMode ? toggleSelectItem(item.id) : null"
+      >
+        <input
+          v-if="bulkMode"
+          type="checkbox"
+          class="bulk-checkbox card-bulk-checkbox"
+          :checked="selectedIds.has(item.id)"
+          @click.stop="toggleSelectItem(item.id)"
+        />
         <!-- Cover -->
         <div
           class="card-cover-wrapper"
@@ -370,6 +531,58 @@
       @close="addingNewRunGame = null"
       @added="handleNewRunAdded"
     />
+
+    <!-- Ruleta "¿A qué juego hoy?" -->
+    <Teleport to="body">
+      <Transition name="fade">
+        <div v-if="showRouletteModal" class="roulette-overlay" @click.self="showRouletteModal = false">
+          <div class="roulette-card">
+            <button class="roulette-close" @click="showRouletteModal = false">✕</button>
+            <h3 class="roulette-title">🎲 ¿A qué juego hoy?</h3>
+
+            <label class="roulette-option">
+              <input type="checkbox" v-model="rouletteIncludeInProgress" @change="spinRoulette" />
+              <span>Incluir también juegos «En curso»</span>
+            </label>
+
+            <div v-if="roulettePick" class="roulette-result">
+              <img
+                v-if="roulettePick.game.cover_url"
+                :src="roulettePick.game.cover_url"
+                :alt="roulettePick.game.title"
+                class="roulette-cover"
+              />
+              <div v-else class="roulette-cover-placeholder">🎮</div>
+              <div class="roulette-info">
+                <h4>{{ roulettePick.game.title }}</h4>
+                <p class="roulette-meta">
+                  {{ formatPlatformLabel(roulettePick.platform) }}
+                  <span v-if="roulettePick.game.release_year"> · {{ roulettePick.game.release_year }}</span>
+                </p>
+                <div class="roulette-tags">
+                  <span :class="['badge', `badge-${statusCss(roulettePick.status)}`]">
+                    {{ statusIcon(roulettePick.status) }} {{ roulettePick.status }}
+                  </span>
+                  <span v-for="g in roulettePick.game.genres.slice(0, 2)" :key="g" class="roulette-genre">{{ g }}</span>
+                </div>
+              </div>
+            </div>
+            <p v-else class="roulette-empty">
+              No hay juegos pendientes que coincidan con tus filtros actuales.
+            </p>
+
+            <div class="roulette-actions">
+              <button type="button" class="btn-secondary" @click="spinRoulette" :disabled="roulettePool.length === 0">
+                🎲 Tirar otra vez ({{ roulettePool.length }})
+              </button>
+              <button v-if="roulettePick" type="button" class="btn-primary" @click="startRouletteGame">
+                ▶️ Abrir ficha
+              </button>
+            </div>
+          </div>
+        </div>
+      </Transition>
+    </Teleport>
   </div>
 </template>
 
@@ -414,8 +627,181 @@ const localSearch = ref('');
 const selectedYear = ref<string>('all');
 const selectedCoop = ref<'all' | 'any' | 'offline' | 'online' | 'campaign'>('all');
 const selectedFormat = ref<'all' | 'physical' | 'digital' | 'both' | 'want_physical' | 'none'>('all');
+const selectedPlatform = ref<string>('all');
+const selectedGenre = ref<string>('all');
 const sortBy = ref('recent');
 const sortOrder = ref<'asc' | 'desc'>('desc');
+
+// View Mode (grid | list)
+const viewMode = ref<'grid' | 'list'>(
+  typeof localStorage !== 'undefined' && localStorage.getItem('library_view_mode') === 'list' ? 'list' : 'grid'
+);
+
+function setViewMode(mode: 'grid' | 'list') {
+  viewMode.value = mode;
+  if (typeof localStorage !== 'undefined') {
+    localStorage.setItem('library_view_mode', mode);
+  }
+}
+
+// Bulk Edit Mode
+const bulkMode = ref(false);
+const bulkUpdating = ref(false);
+const selectedIds = ref<Set<string>>(new Set());
+
+function toggleBulkMode() {
+  bulkMode.value = !bulkMode.value;
+  if (!bulkMode.value) {
+    selectedIds.value = new Set();
+  }
+}
+
+function toggleSelectItem(id: string) {
+  const next = new Set(selectedIds.value);
+  if (next.has(id)) next.delete(id);
+  else next.add(id);
+  selectedIds.value = next;
+}
+
+function selectAllFiltered() {
+  selectedIds.value = new Set(filteredItems.value.map(i => i.id));
+}
+
+function clearSelection() {
+  selectedIds.value = new Set();
+}
+
+async function applyBulkFormat(action: 'physical' | 'digital' | 'want_physical' | 'clear') {
+  if (selectedIds.value.size === 0 || bulkUpdating.value) return;
+  bulkUpdating.value = true;
+  try {
+    const dbItems = await getLibraryItems();
+    const toPersist: DBLibraryItem[] = [];
+    const ids = selectedIds.value;
+
+    for (const dbItem of dbItems) {
+      if (!ids.has(dbItem.id)) continue;
+      if (action === 'physical') {
+        dbItem.owned_physical = true;
+        dbItem.want_physical = false;
+      } else if (action === 'digital') {
+        dbItem.owned_digital = true;
+      } else if (action === 'want_physical') {
+        if (!dbItem.owned_physical) dbItem.want_physical = true;
+      } else if (action === 'clear') {
+        dbItem.owned_physical = false;
+        dbItem.owned_digital = false;
+        dbItem.want_physical = false;
+      }
+      dbItem.updated_at = new Date().toISOString();
+      toPersist.push(dbItem);
+    }
+
+    if (toPersist.length > 0) {
+      await bulkPutLibraryItems(toPersist);
+      items.value = items.value.map(item => {
+        if (!ids.has(item.id)) return item;
+        if (action === 'physical') return { ...item, owned_physical: true, want_physical: false };
+        if (action === 'digital') return { ...item, owned_digital: true };
+        if (action === 'want_physical') return item.owned_physical ? item : { ...item, want_physical: true };
+        return { ...item, owned_physical: false, owned_digital: false, want_physical: false };
+      });
+      triggerAutoDriveBackupIfEnabled().catch(() => {});
+      window.dispatchEvent(new CustomEvent('library-updated'));
+    }
+    selectedIds.value = new Set();
+  } finally {
+    bulkUpdating.value = false;
+  }
+}
+
+async function deleteSelectedBulk() {
+  if (selectedIds.value.size === 0 || bulkUpdating.value) return;
+  if (typeof window !== 'undefined' && window.confirm) {
+    if (!window.confirm(`¿Eliminar los ${selectedIds.value.size} juegos seleccionados de tu biblioteca?`)) {
+      return;
+    }
+  }
+  bulkUpdating.value = true;
+  try {
+    const ids = Array.from(selectedIds.value);
+    for (const id of ids) {
+      await deleteLibraryItem(id);
+    }
+    const idSet = new Set(ids);
+    items.value = items.value.filter(i => !idSet.has(i.id));
+    selectedIds.value = new Set();
+    triggerAutoDriveBackupIfEnabled().catch(() => {});
+    window.dispatchEvent(new CustomEvent('library-updated'));
+  } finally {
+    bulkUpdating.value = false;
+  }
+}
+
+// Backlog Roulette ("¿A qué juego hoy?")
+const showRouletteModal = ref(false);
+const rouletteIncludeInProgress = ref(false);
+const roulettePick = ref<LibraryItem | null>(null);
+
+const roulettePool = computed(() => {
+  const allowedStatuses = rouletteIncludeInProgress.value ? ['Pendiente', 'En curso'] : ['Pendiente'];
+  return items.value.filter(i => {
+    if (!allowedStatuses.includes(i.status)) return false;
+    if (selectedPlatform.value !== 'all' && i.platform !== selectedPlatform.value) return false;
+    if (selectedGenre.value !== 'all' && !i.game.genres.includes(selectedGenre.value)) return false;
+    if (selectedCoop.value !== 'all' && !matchesCoopFilter(i.game.coop_modes)) return false;
+    return true;
+  });
+});
+
+function spinRoulette() {
+  const pool = roulettePool.value;
+  if (pool.length === 0) {
+    roulettePick.value = null;
+    return;
+  }
+  if (pool.length === 1) {
+    roulettePick.value = pool[0];
+    return;
+  }
+  let candidate = pool[Math.floor(Math.random() * pool.length)];
+  if (roulettePick.value && candidate.id === roulettePick.value.id) {
+    const others = pool.filter(i => i.id !== roulettePick.value!.id);
+    candidate = others[Math.floor(Math.random() * others.length)];
+  }
+  roulettePick.value = candidate;
+}
+
+function openBacklogRoulette() {
+  showRouletteModal.value = true;
+  spinRoulette();
+}
+
+function startRouletteGame() {
+  if (!roulettePick.value) return;
+  const pick = roulettePick.value;
+  showRouletteModal.value = false;
+  openEdit(pick);
+}
+
+const hasActiveSecondaryFilters = computed(() =>
+  selectedYear.value !== 'all' ||
+  selectedCoop.value !== 'all' ||
+  selectedFormat.value !== 'all' ||
+  selectedPlatform.value !== 'all' ||
+  selectedGenre.value !== 'all' ||
+  localSearch.value.trim().length > 0
+);
+
+function resetAllFilters() {
+  activeFilter.value = 'all';
+  selectedYear.value = 'all';
+  selectedCoop.value = 'all';
+  selectedFormat.value = 'all';
+  selectedPlatform.value = 'all';
+  selectedGenre.value = 'all';
+  localSearch.value = '';
+}
 const loading = ref(true);
 const syncingCoop = ref(false);
 const coopSyncedThisSession = ref(false);
@@ -547,6 +933,23 @@ function getStatusPriority(status: string): number {
   return 6;
 }
 
+// Extract distinct platforms & genres present in user's library
+const availablePlatforms = computed(() => {
+  const set = new Set<string>();
+  items.value.forEach(item => {
+    if (item.platform) set.add(item.platform);
+  });
+  return Array.from(set).sort((a, b) => formatPlatformLabel(a).localeCompare(formatPlatformLabel(b)));
+});
+
+const availableGenres = computed(() => {
+  const set = new Set<string>();
+  items.value.forEach(item => {
+    item.game.genres?.forEach(g => set.add(g));
+  });
+  return Array.from(set).sort((a, b) => a.localeCompare(b));
+});
+
 // Extract distinct years present in user's library (release years & completion years)
 const availableYears = computed(() => {
   const yearsSet = new Set<number>();
@@ -603,6 +1006,16 @@ const filteredItems = computed(() => {
           return true;
       }
     });
+  }
+
+  // Filter by platform
+  if (selectedPlatform.value !== 'all') {
+    result = result.filter(i => i.platform === selectedPlatform.value);
+  }
+
+  // Filter by genre
+  if (selectedGenre.value !== 'all') {
+    result = result.filter(i => i.game.genres?.includes(selectedGenre.value));
   }
 
   // Filter by local search
@@ -671,7 +1084,7 @@ const hasMore = computed(() => {
 });
 
 // Reset visible count when filters or search change
-watch([activeFilter, localSearch, selectedYear, selectedCoop, selectedFormat, sortBy, sortOrder], () => {
+watch([activeFilter, localSearch, selectedYear, selectedCoop, selectedFormat, selectedPlatform, selectedGenre, sortBy, sortOrder], () => {
   visibleCount.value = BATCH_SIZE;
 });
 
@@ -980,7 +1393,19 @@ function setFormatFilter(format: 'all' | 'physical' | 'digital' | 'both' | 'want
   selectedFormat.value = format;
 }
 
-defineExpose({ refresh, setStatusFilter, setFormatFilter });
+function setPlatformFilter(platform: string) {
+  selectedPlatform.value = platform;
+}
+
+function setGenreFilter(genre: string) {
+  selectedGenre.value = genre;
+}
+
+function setYearFilter(year: string) {
+  selectedYear.value = year;
+}
+
+defineExpose({ refresh, setStatusFilter, setFormatFilter, setPlatformFilter, setGenreFilter, setYearFilter });
 
 onMounted(() => {
   loadItems();
@@ -1728,6 +2153,402 @@ onUnmounted(() => {
   background: rgba(245, 158, 11, 0.16);
   border-color: rgba(245, 158, 11, 0.4);
   color: #fbbf24;
+}
+
+/* Toolbar: View toggle, Bulk edit, Backlog Roulette */
+.library-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-top: 0.75rem;
+}
+
+.toolbar-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.view-toggle {
+  display: inline-flex;
+  background: var(--color-bg-card);
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  padding: 0.15rem;
+}
+
+.view-toggle-btn {
+  background: transparent;
+  border: none;
+  color: var(--color-text-secondary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.35rem 0.65rem;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font-family: var(--font-family-base);
+}
+
+.view-toggle-btn.active {
+  background: var(--color-accent-primary);
+  color: #ffffff;
+}
+
+.toolbar-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.42rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-card);
+  color: var(--color-text-secondary);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font-family: var(--font-family-base);
+}
+
+.toolbar-btn:hover:not(:disabled) {
+  border-color: var(--color-accent-primary);
+  color: var(--color-text-primary);
+}
+
+.toolbar-btn.active {
+  background: rgba(124, 58, 237, 0.2);
+  border-color: var(--color-accent-primary);
+  color: #c4b5fd;
+}
+
+.toolbar-btn-reset {
+  border-color: rgba(244, 63, 94, 0.4);
+  color: #fda4af;
+}
+
+.toolbar-btn-roulette {
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.25), rgba(6, 182, 212, 0.2));
+  border-color: rgba(124, 58, 237, 0.5);
+  color: var(--color-text-primary);
+}
+
+.toolbar-btn-roulette:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 14px rgba(124, 58, 237, 0.25);
+}
+
+/* Bulk Actions Bar */
+.bulk-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+  padding: 0.75rem 1rem;
+  background: rgba(124, 58, 237, 0.12);
+  border: 1px solid rgba(124, 58, 237, 0.4);
+  border-radius: 12px;
+}
+
+.bulk-bar-info {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.85rem;
+  color: var(--color-text-primary);
+}
+
+.bulk-link-btn {
+  background: none;
+  border: none;
+  color: var(--color-accent-cyan);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+  font-family: var(--font-family-base);
+}
+
+.bulk-bar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.bulk-action-btn {
+  padding: 0.35rem 0.7rem;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-secondary);
+  color: var(--color-text-primary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  font-family: var(--font-family-base);
+}
+
+.bulk-action-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.bulk-physical:hover:not(:disabled) { border-color: #34d399; color: #34d399; }
+.bulk-digital:hover:not(:disabled) { border-color: #60a5fa; color: #60a5fa; }
+.bulk-want:hover:not(:disabled) { border-color: #fbbf24; color: #fbbf24; }
+.bulk-danger:hover:not(:disabled) { border-color: #fb7185; color: #fb7185; }
+
+.bulk-checkbox {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--color-accent-primary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.card-bulk-checkbox {
+  position: absolute;
+  top: 0.6rem;
+  left: 0.6rem;
+  z-index: 25;
+}
+
+.game-card.bulk-selectable {
+  cursor: pointer;
+}
+
+.game-card.is-selected,
+.list-row.is-selected {
+  border-color: var(--color-accent-primary) !important;
+  box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.35);
+}
+
+/* Compact List View */
+.library-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.list-row {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 0.65rem 0.9rem;
+  border-radius: 12px;
+  transition: all 0.2s ease;
+}
+
+.list-thumb {
+  width: 38px;
+  height: 52px;
+  object-fit: cover;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+.list-thumb-placeholder {
+  width: 38px;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-bg-input);
+  border-radius: 6px;
+  font-size: 1.2rem;
+  flex-shrink: 0;
+}
+
+.list-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.list-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.list-title {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--color-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.run-badge-inline {
+  font-size: 0.65rem;
+  padding: 0.1rem 0.4rem;
+  background: rgba(124, 58, 237, 0.25);
+  color: #c4b5fd;
+  border-radius: 6px;
+}
+
+.list-sub {
+  font-size: 0.76rem;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.list-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  justify-content: flex-end;
+}
+
+.list-rating {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #fbbf24;
+}
+
+.list-actions {
+  display: flex;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}
+
+/* Roulette Modal */
+.roulette-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(0, 0, 0, 0.75);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.roulette-card {
+  position: relative;
+  width: 100%;
+  max-width: 440px;
+  background: var(--color-bg-secondary);
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  padding: 1.5rem;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+
+.roulette-close {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  background: none;
+  border: none;
+  color: var(--color-text-muted);
+  font-size: 1.15rem;
+  cursor: pointer;
+}
+
+.roulette-title {
+  font-size: 1.2rem;
+  font-weight: 800;
+  margin-bottom: 0.75rem;
+}
+
+.roulette-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.82rem;
+  color: var(--color-text-secondary);
+  margin-bottom: 1.1rem;
+  cursor: pointer;
+}
+
+.roulette-result {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  padding: 0.9rem;
+  background: var(--color-bg-card);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  margin-bottom: 1.25rem;
+}
+
+.roulette-cover {
+  width: 72px;
+  height: 98px;
+  object-fit: cover;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
+.roulette-cover-placeholder {
+  width: 72px;
+  height: 98px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-bg-input);
+  border-radius: 8px;
+  font-size: 2rem;
+  flex-shrink: 0;
+}
+
+.roulette-info h4 {
+  font-size: 1rem;
+  font-weight: 700;
+  margin-bottom: 0.25rem;
+}
+
+.roulette-meta {
+  font-size: 0.8rem;
+  color: var(--color-text-secondary);
+  margin-bottom: 0.5rem;
+}
+
+.roulette-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.roulette-genre {
+  font-size: 0.68rem;
+  padding: 0.15rem 0.5rem;
+  border-radius: 9999px;
+  background: var(--color-bg-secondary);
+  border: 1px solid var(--color-border);
+  color: var(--color-text-secondary);
+}
+
+.roulette-empty {
+  color: var(--color-text-muted);
+  font-size: 0.88rem;
+  margin-bottom: 1.25rem;
+}
+
+.roulette-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.6rem;
+}
+
+@media (max-width: 640px) {
+  .list-row {
+    flex-wrap: wrap;
+  }
+  .list-badges {
+    width: 100%;
+    justify-content: flex-start;
+  }
 }
 
 </style>

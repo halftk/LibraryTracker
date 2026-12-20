@@ -18,6 +18,15 @@
         />
         <div v-if="loading" class="search-spinner"></div>
         <button v-if="query" class="clear-btn" @click="clearSearch">✕</button>
+        <button
+          type="button"
+          class="scan-barcode-btn"
+          @click="showScanner = true"
+          title="Escanear código de barras ISBN"
+          aria-label="Escanear código de barras ISBN"
+        >
+          📷
+        </button>
       </div>
 
       <!-- Search Results Dropdown -->
@@ -79,12 +88,21 @@
         </div>
       </Transition>
     </div>
+
+    <BarcodeScannerModal
+      v-if="showScanner"
+      title="Escanear ISBN del libro"
+      subtitle="Apunta al código de barras trasero del libro o introduce el ISBN manualmente."
+      @detected="handleBarcodeDetected"
+      @close="showScanner = false"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue';
 import type { GoogleBook } from '../lib/googleBooks';
+import BarcodeScannerModal from './BarcodeScannerModal.vue';
 
 const emit = defineEmits<{
   (e: 'select-book', book: GoogleBook): void;
@@ -95,7 +113,16 @@ const query = ref('');
 const results = ref<GoogleBook[]>([]);
 const loading = ref(false);
 const showResults = ref(false);
+const showScanner = ref(false);
 const searchInput = ref<HTMLInputElement | null>(null);
+
+function handleBarcodeDetected(code: string) {
+  showScanner.value = false;
+  query.value = code;
+  showResults.value = true;
+  loading.value = true;
+  searchBooks();
+}
 
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -367,5 +394,26 @@ onUnmounted(() => {
 .dropdown-leave-to {
   opacity: 0;
   transform: translateY(-8px);
+}
+
+.scan-barcode-btn {
+  position: absolute;
+  right: 0.55rem;
+  background: var(--color-bg-card);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 0.95rem;
+  transition: all 0.2s ease;
+}
+
+.scan-barcode-btn:hover {
+  border-color: var(--color-accent-primary);
+  transform: scale(1.05);
 }
 </style>

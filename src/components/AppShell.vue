@@ -42,6 +42,9 @@
           ref="statsRef"
           @select-status="handleGameStatusSelect"
           @select-format="handleGameFormatSelect"
+          @select-platform="handleGamePlatformSelect"
+          @select-genre="handleGameGenreSelect"
+          @select-year="handleGameYearSelect"
         />
       </section>
 
@@ -73,6 +76,9 @@
       <button @click="applyUpdate" class="update-toast-btn">Actualizar ahora</button>
     </div>
 
+    <!-- Modal de Novedades al actualizar -->
+    <WhatsNewModal v-if="showWhatsNew" @close="showWhatsNew = false" />
+
     <!-- Botón Volver Arriba -->
     <ScrollToTop />
   </div>
@@ -82,11 +88,13 @@
 import { ref, onMounted, onUnmounted } from 'vue';
 import { requestPersistentStorage } from '../lib/localDb';
 import { checkNewerDriveBackup, restoreDriveBackupById, type DriveBackupFile } from '../lib/googleDrive';
+import { hasUnseenUpdate } from '../lib/changelog';
 import LibraryGrid from './LibraryGrid.vue';
 import StatsDashboard from './StatsDashboard.vue';
 import BookGrid from './BookGrid.vue';
 import BookStatsDashboard from './BookStatsDashboard.vue';
 import ScrollToTop from './ScrollToTop.vue';
+import WhatsNewModal from './WhatsNewModal.vue';
 
 const activeTab = ref<'games' | 'books'>('games');
 
@@ -115,6 +123,21 @@ function handleGameFormatSelect(format: 'physical' | 'digital' | 'want_physical'
   gamesSectionRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
+function handleGamePlatformSelect(platform: string) {
+  gridRef.value?.setPlatformFilter(platform);
+  gamesSectionRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function handleGameGenreSelect(genre: string) {
+  gridRef.value?.setGenreFilter(genre);
+  gamesSectionRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function handleGameYearSelect(year: string) {
+  gridRef.value?.setYearFilter(year);
+  gamesSectionRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
 function handleBookStatusSelect(status: string) {
   bookGridRef.value?.setStatusFilter(status);
   booksSectionRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -128,6 +151,7 @@ function refreshAll() {
 }
 
 const updateAvailable = ref(false);
+const showWhatsNew = ref(false);
 const newerDriveBackup = ref<DriveBackupFile | null>(null);
 const syncingFromDrive = ref(false);
 
@@ -170,6 +194,10 @@ function handleUpdateAvailable() {
 
 onMounted(() => {
   requestPersistentStorage().catch(() => {});
+
+  if (hasUnseenUpdate()) {
+    showWhatsNew.value = true;
+  }
 
   if (typeof localStorage !== 'undefined') {
     const savedTab = localStorage.getItem('library_active_tab');

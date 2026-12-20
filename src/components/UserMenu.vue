@@ -41,7 +41,7 @@
       <button
         class="settings-btn"
         :class="{ active: menuOpen }"
-        @click="menuOpen = !menuOpen"
+        @click="toggleMenu"
         :aria-expanded="menuOpen"
         aria-label="Ajustes"
         title="Ajustes"
@@ -50,12 +50,45 @@
           <circle cx="12" cy="12" r="3"/>
           <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
         </svg>
+        <span v-if="driveConnected" class="drive-status-dot" title="Google Drive conectado"></span>
       </button>
 
       <!-- Dropdown de opciones -->
       <Transition name="dropdown">
         <div v-if="menuOpen" class="user-dropdown">
           <div class="dropdown-section-title">Ajustes</div>
+
+          <!-- Estado de Google Drive + Sincronización rápida -->
+          <div class="drive-status-box">
+            <div class="drive-status-row">
+              <span class="drive-status-label">
+                ☁️ Google Drive
+              </span>
+              <span :class="['drive-pill', driveConnected ? 'drive-pill-on' : 'drive-pill-off']">
+                {{ driveConnected ? 'Conectado' : 'Sin conectar' }}
+              </span>
+            </div>
+            <p class="drive-status-meta">
+              <template v-if="lastDriveBackup">
+                Última copia: {{ formatLastBackup(lastDriveBackup) }}
+              </template>
+              <template v-else>
+                Sin copias recientes registradas
+              </template>
+            </p>
+            <button
+              type="button"
+              class="drive-quick-sync-btn"
+              @click="handleQuickDriveSync"
+              :disabled="quickSyncing"
+            >
+              <span v-if="quickSyncing">⏳ Sincronizando...</span>
+              <span v-else-if="driveConnected">🔄 Sincronizar ahora</span>
+              <span v-else>🔗 Configurar Google Drive</span>
+            </button>
+          </div>
+
+          <div class="dropdown-divider"></div>
 
           <button class="dropdown-item" @click="menuOpen = false; showImportExport = true">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -64,6 +97,11 @@
               <line x1="12" y1="3" x2="12" y2="15"/>
             </svg>
             <span>Copias de seguridad e importación</span>
+          </button>
+
+          <button class="dropdown-item" @click="menuOpen = false; showWhatsNew = true">
+            <span>✨</span>
+            <span>Novedades (v{{ appVersion }})</span>
           </button>
 
           <button v-if="!isStandalone" class="dropdown-item" @click="handleInstallApp">
@@ -138,18 +176,34 @@
       @close="showImportExport = false"
       @done="showImportExport = false; $emit('library-updated')"
     />
+
+    <!-- Novedades de la versión -->
+    <WhatsNewModal v-if="showWhatsNew" @close="showWhatsNew = false" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue';
+import {
+  isDriveConnectedInStorage,
+  getLastDriveSyncTimestamp,
+  getSavedDriveToken,
+  requestGoogleDriveAccess,
+  uploadDriveBackup,
+} from '../lib/googleDrive';
+import { getLibraryItems, getBookLibraryItems } from '../lib/localDb';
+import { createBackupPayload } from '../lib/backupService';
+import { APP_VERSION } from '../lib/changelog';
 import ImportExportModal from './ImportExportModal.vue';
+import WhatsNewModal from './WhatsNewModal.vue';
 import GameSearch from './GameSearch.vue';
 import AddGameModal from './AddGameModal.vue';
 import BookSearch from './BookSearch.vue';
 import AddBookModal from './AddBookModal.vue';
 
 const showImportExport = ref(false);
+const showWhatsNew = ref(false);
+const appVersion = APP_VERSION;
 const activeTab = ref<'games' | 'books'>('games');
 const showAddGameSearchModal = ref(false);
 const showAddBookSearchModal = ref(false);
@@ -183,6 +237,58 @@ function updateActiveTab(tab?: string) {
 const menuOpen = ref(false);
 const menuRef = ref<HTMLElement | null>(null);
 const currentLang = ref<'es' | 'en'>('es');
+const driveConnected = ref(false);
+const lastDriveBackup = ref<string | null>(null);
+const quickSyncing = ref(false);
+
+function refreshDriveStatus() {
+  if (typeof window === 'undefined') return;
+  driveConnected.value = isDriveConnectedInStorage();
+  lastDriveBackup.value = getLastDriveSyncTimestamp();
+}
+
+function toggleMenu() {
+  menuOpen.value = !menuOpen.value;
+  if (menuOpen.value) {
+    refreshDriveStatus();
+  }
+}
+
+function formatLastBackup(iso: string): string {
+  try {
+    return new Intl.DateTimeFormat('es-ES', {
+      day: '2-digit',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(new Date(iso));
+  } catch {
+    return iso;
+  }
+}
+
+async function handleQuickDriveSync() {
+  if (!driveConnected.value) {
+    menuOpen.value = false;
+    showImportExport.value = true;
+    return;
+  }
+  quickSyncing.value = true;
+  try {
+    let token = getSavedDriveToken();
+    if (!token) {
+      token = await requestGoogleDriveAccess();
+    }
+    const [games, books] = await Promise.all([getLibraryItems(), getBookLibraryItems()]);
+    const payload = await createBackupPayload(games, books);
+    await uploadDriveBackup(token, payload);
+    refreshDriveStatus();
+  } catch (err: any) {
+    alert('⚠️ No se pudo sincronizar con Google Drive: ' + (err?.message || 'Inténtalo de nuevo.'));
+  } finally {
+    quickSyncing.value = false;
+  }
+}
 
 function handleSelectGameFromHeader(game: any) {
   showAddGameSearchModal.value = false;
@@ -280,6 +386,7 @@ onMounted(() => {
   initLang();
   updateActiveTab();
   syncDeferredPrompt();
+  refreshDriveStatus();
 
   if (typeof window !== 'undefined') {
     isStandalone.value =
@@ -358,6 +465,7 @@ onUnmounted(() => {
 
 /* ── Settings gear button ─────────────────── */
 .settings-btn {
+  position: relative;
   width: 34px;
   height: 34px;
   border-radius: 50%;
@@ -370,6 +478,87 @@ onUnmounted(() => {
   cursor: pointer;
   padding: 0;
   transition: all 0.2s ease;
+}
+
+.drive-status-dot {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #10b981;
+  border: 1.5px solid var(--color-bg-secondary);
+}
+
+.drive-status-box {
+  padding: 0.5rem 1rem 0.75rem;
+}
+
+.drive-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.25rem;
+}
+
+.drive-status-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.drive-pill {
+  font-size: 0.65rem;
+  font-weight: 700;
+  padding: 0.1rem 0.45rem;
+  border-radius: 9999px;
+}
+
+.drive-pill-on {
+  background: rgba(16, 185, 129, 0.18);
+  color: #34d399;
+}
+
+.drive-pill-off {
+  background: rgba(148, 163, 184, 0.15);
+  color: var(--color-text-muted);
+}
+
+.drive-status-meta {
+  font-size: 0.72rem;
+  color: var(--color-text-muted);
+  margin: 0 0 0.55rem;
+}
+
+.drive-quick-sync-btn {
+  width: 100%;
+  padding: 0.42rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid rgba(6, 182, 212, 0.35);
+  background: rgba(6, 182, 212, 0.12);
+  color: var(--color-accent-cyan);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  font-family: var(--font-family-base);
+}
+
+.drive-quick-sync-btn:hover:not(:disabled) {
+  background: rgba(6, 182, 212, 0.22);
+}
+
+.drive-quick-sync-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.dropdown-divider {
+  height: 1px;
+  background: var(--color-border);
+  margin: 0.25rem 0;
 }
 
 .settings-btn:hover,

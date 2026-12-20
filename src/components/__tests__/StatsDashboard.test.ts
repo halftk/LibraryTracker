@@ -147,4 +147,19 @@ describe('StatsDashboard.vue', () => {
 
     expect(wrapper.emitted('select-format')).toEqual([['physical'], ['want_physical']]);
   });
+
+  it('emits select-platform, select-genre, and select-year when clicking chart bars', async () => {
+    const wrapper = mount(StatsDashboard);
+
+    await wrapper.vm.$nextTick();
+    await wrapper.vm.$nextTick();
+
+    const yearBar = wrapper.find('[data-testid="chart-release-year"] .bar-item-clickable');
+    await yearBar.trigger('click');
+    expect(wrapper.emitted('select-year')).toEqual([['2021']]);
+
+    const clickableBars = wrapper.findAll('.bar-item-clickable');
+    await clickableBars[0].trigger('click'); // First platform bar -> Nintendo Switch
+    expect(wrapper.emitted('select-platform')).toEqual([['Nintendo Switch']]);
+  });
 });

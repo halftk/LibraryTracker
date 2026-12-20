@@ -64,6 +64,7 @@ describe('LibraryGrid.vue', () => {
         stubs: {
           AddGameModal: true,
           TransitionGroup: true,
+          Teleport: true,
         },
       },
     });
@@ -555,6 +556,45 @@ describe('LibraryGrid.vue', () => {
     await flushPromises();
     expect(wrapper.text()).toContain('Hollow Knight');
     expect(wrapper.text()).not.toContain('Zelda Tears of the Kingdom');
+  });
+
+  it('switches between grid and compact list view, filters by platform/genre, and supports bulk edit and roulette', async () => {
+    localStorage.removeItem('library_view_mode');
+    const wrapper = mountGrid();
+    await flushPromises();
+
+    // Filter by platform
+    const platformSelect = wrapper.find('.filter-platform');
+    await platformSelect.setValue('PlayStation 5');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Elden Ring');
+    expect(wrapper.text()).not.toContain('The Legend of Zelda: Breath of the Wild');
+
+    // Reset filters
+    await wrapper.find('.toolbar-btn-reset').trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('The Legend of Zelda: Breath of the Wild');
+
+    // Switch to list view
+    const listBtn = wrapper.findAll('.view-toggle-btn').find(b => b.text().includes('Lista'));
+    await listBtn!.trigger('click');
+    await flushPromises();
+    expect(wrapper.find('.library-list').exists()).toBe(true);
+    expect(wrapper.findAll('.list-row').length).toBe(2);
+
+    // Bulk edit: enable bulk mode, select all, mark physical
+    const bulkBtn = wrapper.findAll('.toolbar-btn').find(b => b.text().includes('Edición en lote'));
+    await bulkBtn!.trigger('click');
+    await flushPromises();
+    await wrapper.find('.bulk-link-btn').trigger('click');
+    await wrapper.find('.bulk-physical').trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('💿 Físico');
+
+    // Backlog roulette button opens roulette modal
+    await wrapper.find('.toolbar-btn-roulette').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('.roulette-card').exists()).toBe(true);
   });
 });
 

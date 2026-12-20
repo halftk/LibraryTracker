@@ -28,6 +28,7 @@ describe('UserMenu.vue', () => {
     await settingsBtn.trigger('click');
 
     expect(wrapper.text()).toContain('Ajustes');
+    expect(wrapper.text()).toContain('Google Drive');
     expect(wrapper.text()).toContain('Copias de seguridad e importación');
     expect(wrapper.text()).toContain('Instalar App');
     expect(wrapper.text()).not.toContain('IndexedDB');
