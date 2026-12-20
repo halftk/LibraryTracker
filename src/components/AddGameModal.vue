@@ -181,19 +181,49 @@
               </div>
             </div>
 
-            <!-- Lent to (only if Prestado) -->
-            <Transition name="slide">
-              <div v-if="form.status === 'Prestado'" class="form-group">
-                <label class="form-label">Prestado a <span class="required">*</span></label>
-                <input
-                  v-model="form.lentTo"
-                  type="text"
-                  class="input-field"
-                  placeholder="Nombre de la persona..."
-                  required
-                />
+            <!-- Formato y Colección -->
+            <div class="form-group">
+              <label class="form-label">Formato y Colección</label>
+              <div class="format-toggles">
+                <button
+                  type="button"
+                  :class="['format-toggle', 'format-physical', { active: form.ownedPhysical }]"
+                  @click="toggleOwnedPhysical"
+                >
+                  <span>💿</span>
+                  <span>Físico</span>
+                </button>
+                <button
+                  type="button"
+                  :class="['format-toggle', 'format-digital', { active: form.ownedDigital }]"
+                  @click="form.ownedDigital = !form.ownedDigital"
+                >
+                  <span>☁️</span>
+                  <span>Digital</span>
+                </button>
+                <button
+                  type="button"
+                  :class="['format-toggle', 'format-want', { active: form.wantPhysical }]"
+                  :disabled="form.ownedPhysical"
+                  :title="form.ownedPhysical ? 'Ya lo tienes en formato físico' : 'Marcar para comprar en físico'"
+                  @click="form.wantPhysical = !form.wantPhysical"
+                >
+                  <span>🛒</span>
+                  <span>Quiero en físico</span>
+                </button>
               </div>
-            </Transition>
+            </div>
+
+            <!-- Préstamo (independiente del estado de progreso) -->
+            <div class="form-group">
+              <label class="form-label">🤝 Prestado a <span class="label-optional">(opcional)</span></label>
+              <input
+                v-model="form.lentTo"
+                type="text"
+                class="input-field"
+                placeholder="Ej. Alicia (déjalo vacío si no está prestado)"
+              />
+            </div>
 
             <!-- Notes -->
             <div class="form-group">
@@ -299,6 +329,9 @@ interface ExistingItem {
   rating: number | null;
   notes: string | null;
   lent_to: string | null;
+  owned_physical?: boolean;
+  owned_digital?: boolean;
+  want_physical?: boolean;
 }
 
 const props = defineProps<{ game: IGDBGame; existingItem?: ExistingItem | null }>();
@@ -356,7 +389,6 @@ const statuses = [
   { value: 'En curso' as GameStatus, label: 'En curso', icon: '🎮', css: 'en-curso' },
   { value: 'Jugado' as GameStatus, label: 'Jugado', icon: '✅', css: 'jugado' },
   { value: 'Abandonado' as GameStatus, label: 'Abandonado', icon: '❌', css: 'abandonado' },
-  { value: 'Prestado' as GameStatus, label: 'Prestado', icon: '🤝', css: 'prestado' },
 ];
 
 const platformGroupsComputed = computed(() => {
@@ -406,7 +438,17 @@ const form = ref({
   rating: 0,
   lentTo: '',
   notes: '',
+  ownedPhysical: false,
+  ownedDigital: false,
+  wantPhysical: false,
 });
+
+function toggleOwnedPhysical() {
+  form.value.ownedPhysical = !form.value.ownedPhysical;
+  if (form.value.ownedPhysical) {
+    form.value.wantPhysical = false;
+  }
+}
 
 interface OtherRunItem {
   id: string;
@@ -525,13 +567,18 @@ async function fetchOtherRuns() {
 watch(() => props.existingItem, (e) => {
   if (e) {
     form.value.platform = e.platform || '';
-    form.value.status = (e.status as GameStatus) || 'Pendiente';
+    form.value.status = e.status === 'Prestado'
+      ? (e.finish_date ? 'Jugado' : 'Pendiente')
+      : ((e.status as GameStatus) || 'Pendiente');
     form.value.startDate = e.start_date || '';
     form.value.finishDate = e.finish_date || '';
     form.value.playtimeHours = e.playtime_hours || 0;
     form.value.rating = e.rating || 0;
     form.value.lentTo = e.lent_to || '';
     form.value.notes = e.notes || '';
+    form.value.ownedPhysical = Boolean(e.owned_physical);
+    form.value.ownedDigital = Boolean(e.owned_digital);
+    form.value.wantPhysical = e.owned_physical ? false : Boolean(e.want_physical);
   }
 }, { immediate: true });
 
@@ -585,8 +632,11 @@ async function handleSubmit() {
     finish_date: form.value.finishDate || null,
     playtime_hours: form.value.playtimeHours || 0,
     rating: form.value.rating || null,
-    lent_to: form.value.lentTo || null,
+    lent_to: form.value.lentTo.trim() || null,
     notes: form.value.notes || null,
+    owned_physical: form.value.ownedPhysical,
+    owned_digital: form.value.ownedDigital,
+    want_physical: form.value.ownedPhysical ? false : form.value.wantPhysical,
   };
 
   const gameSnapshot = {
@@ -1184,5 +1234,61 @@ input[type="date"].input-field {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.label-optional {
+  font-weight: 400;
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+}
+
+.format-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.format-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.45rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-card);
+  color: var(--color-text-secondary);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font-family: var(--font-family-base);
+}
+
+.format-toggle:hover:not(:disabled) {
+  border-color: var(--color-accent-primary);
+  color: var(--color-text-primary);
+}
+
+.format-toggle:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.format-physical.active {
+  background: rgba(16, 185, 129, 0.18);
+  border-color: rgba(16, 185, 129, 0.55);
+  color: #34d399;
+}
+
+.format-digital.active {
+  background: rgba(59, 130, 246, 0.18);
+  border-color: rgba(59, 130, 246, 0.55);
+  color: #60a5fa;
+}
+
+.format-want.active {
+  background: rgba(245, 158, 11, 0.18);
+  border-color: rgba(245, 158, 11, 0.55);
+  color: #fbbf24;
 }
 </style>

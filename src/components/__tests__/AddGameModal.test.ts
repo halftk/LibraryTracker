@@ -69,5 +69,30 @@ describe('AddGameModal.vue', () => {
 
     expect(wrapper.emitted('close')).toBeTruthy();
   });
+
+  it('toggles physical/digital/want_physical and disables want_physical when physical is owned', async () => {
+    const wrapper = mountModal();
+
+    const physicalBtn = wrapper.find('.format-physical');
+    const digitalBtn = wrapper.find('.format-digital');
+    const wantBtn = wrapper.find('.format-want');
+
+    expect(physicalBtn.exists()).toBe(true);
+    expect(digitalBtn.exists()).toBe(true);
+    expect(wantBtn.exists()).toBe(true);
+
+    // Enable Digital + Want Physical
+    await digitalBtn.trigger('click');
+    await wantBtn.trigger('click');
+    expect(digitalBtn.classes()).toContain('active');
+    expect(wantBtn.classes()).toContain('active');
+
+    // Enabling Physical automatically clears and disables Want Physical
+    await physicalBtn.trigger('click');
+    expect(physicalBtn.classes()).toContain('active');
+    expect(digitalBtn.classes()).toContain('active');
+    expect(wantBtn.classes()).not.toContain('active');
+    expect((wantBtn.element as HTMLButtonElement).disabled).toBe(true);
+  });
 });
 

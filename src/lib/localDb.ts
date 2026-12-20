@@ -38,6 +38,9 @@ export interface DBLibraryItem {
   rating: number | null;
   notes: string | null;
   lent_to: string | null;
+  owned_physical?: boolean;
+  owned_digital?: boolean;
+  want_physical?: boolean;
   created_at: string;
   updated_at: string;
   game?: DBGame;
@@ -68,6 +71,9 @@ export interface DBBookLibraryItem {
   rating: number | null;
   notes: string | null;
   lent_to: string | null;
+  owned_physical?: boolean;
+  owned_digital?: boolean;
+  want_physical?: boolean;
   created_at: string;
   updated_at: string;
   book?: DBBook;
@@ -245,6 +251,9 @@ function normalizeLegacyGameItem(raw: any): DBLibraryItem {
     rating: raw.rating ?? null,
     notes: raw.notes || null,
     lent_to: raw.lent_to || null,
+    owned_physical: Boolean(raw.owned_physical),
+    owned_digital: Boolean(raw.owned_digital),
+    want_physical: Boolean(raw.want_physical),
     created_at: raw.created_at || now,
     updated_at: raw.updated_at || now,
     game: {
@@ -275,6 +284,9 @@ function normalizeLegacyBookItem(raw: any): DBBookLibraryItem {
     rating: raw.rating ?? null,
     notes: raw.notes || null,
     lent_to: raw.lent_to || null,
+    owned_physical: Boolean(raw.owned_physical),
+    owned_digital: Boolean(raw.owned_digital),
+    want_physical: Boolean(raw.want_physical),
     created_at: raw.created_at || now,
     updated_at: raw.updated_at || now,
     book: {
@@ -348,6 +360,9 @@ export async function addLibraryItem(
     rating: number | null;
     notes: string | null;
     lent_to: string | null;
+    owned_physical?: boolean;
+    owned_digital?: boolean;
+    want_physical?: boolean;
   }
 ): Promise<DBLibraryItem> {
   const now = new Date().toISOString();
@@ -362,6 +377,9 @@ export async function addLibraryItem(
     rating: itemData.rating,
     notes: itemData.notes,
     lent_to: itemData.lent_to,
+    owned_physical: Boolean(itemData.owned_physical),
+    owned_digital: Boolean(itemData.owned_digital),
+    want_physical: itemData.owned_physical ? false : Boolean(itemData.want_physical),
     created_at: now,
     updated_at: now,
     game: { ...game },
@@ -391,12 +409,26 @@ export async function updateLibraryItem(
     rating: number | null;
     notes: string | null;
     lent_to: string | null;
+    owned_physical?: boolean;
+    owned_digital?: boolean;
+    want_physical?: boolean;
   },
   game?: DBGame
 ): Promise<DBLibraryItem> {
   const all = await getLibraryItems();
   const current = all.find((i) => i.id === id);
   const now = new Date().toISOString();
+  const ownedPhysical = itemData.owned_physical !== undefined
+    ? Boolean(itemData.owned_physical)
+    : Boolean(current?.owned_physical);
+  const ownedDigital = itemData.owned_digital !== undefined
+    ? Boolean(itemData.owned_digital)
+    : Boolean(current?.owned_digital);
+  const wantPhysical = ownedPhysical
+    ? false
+    : (itemData.want_physical !== undefined
+        ? Boolean(itemData.want_physical)
+        : Boolean(current?.want_physical));
 
   const updated: DBLibraryItem = {
     id,
@@ -409,6 +441,9 @@ export async function updateLibraryItem(
     rating: itemData.rating,
     notes: itemData.notes,
     lent_to: itemData.lent_to,
+    owned_physical: ownedPhysical,
+    owned_digital: ownedDigital,
+    want_physical: wantPhysical,
     created_at: current?.created_at || now,
     updated_at: now,
     game: game ? { ...game } : current?.game,

@@ -27,8 +27,24 @@
         <span class="stat-label">Abandonados</span>
       </button>
       <button type="button" class="stat-card stat-prestado" @click="selectStatus('Prestado')" title="Filtrar por Prestados">
-        <span class="stat-value">{{ statusCounts['Prestado'] || 0 }}</span>
+        <span class="stat-value">{{ lentCount }}</span>
         <span class="stat-label">Prestados</span>
+      </button>
+    </div>
+
+    <!-- Format & Wishlist Quick Stats -->
+    <div class="format-stats-row" v-if="totalItems > 0">
+      <button type="button" class="format-stat-pill format-stat-physical" @click="selectFormat('physical')" title="Filtrar juegos en formato físico">
+        <span>💿 Físicos</span>
+        <strong>{{ physicalCount }}</strong>
+      </button>
+      <button type="button" class="format-stat-pill format-stat-digital" @click="selectFormat('digital')" title="Filtrar juegos en formato digital">
+        <span>☁️ Digitales</span>
+        <strong>{{ digitalCount }}</strong>
+      </button>
+      <button type="button" class="format-stat-pill format-stat-want" @click="selectFormat('want_physical')" title="Ver juegos que quieres comprar en físico">
+        <span>🛒 Quiero en físico</span>
+        <strong>{{ wantPhysicalCount }}</strong>
       </button>
     </div>
 
@@ -172,15 +188,23 @@ interface LibraryItem {
   rating: number | null;
   lent_to: string | null;
   notes: string | null;
+  owned_physical?: boolean;
+  owned_digital?: boolean;
+  want_physical?: boolean;
   created_at: string;
 }
 
 const emit = defineEmits<{
   (e: 'select-status', status: string): void;
+  (e: 'select-format', format: 'physical' | 'digital' | 'want_physical'): void;
 }>();
 
 function selectStatus(status: string) {
   emit('select-status', status);
+}
+
+function selectFormat(format: 'physical' | 'digital' | 'want_physical') {
+  emit('select-format', format);
 }
 
 const items = ref<LibraryItem[]>([]);
@@ -194,6 +218,22 @@ const statusCounts = computed(() => {
   });
   return counts;
 });
+
+const lentCount = computed(() =>
+  items.value.filter(i => Boolean(i.lent_to && i.lent_to.trim()) || i.status === 'Prestado').length
+);
+
+const physicalCount = computed(() =>
+  items.value.filter(i => Boolean(i.owned_physical)).length
+);
+
+const digitalCount = computed(() =>
+  items.value.filter(i => Boolean(i.owned_digital)).length
+);
+
+const wantPhysicalCount = computed(() =>
+  items.value.filter(i => Boolean(i.want_physical && !i.owned_physical)).length
+);
 
 const avgRating = computed(() => {
   const rated = items.value.filter(i => i.rating && i.rating > 0);
@@ -306,6 +346,9 @@ async function loadItems() {
       rating: i.rating,
       lent_to: i.lent_to,
       notes: i.notes,
+      owned_physical: Boolean(i.owned_physical),
+      owned_digital: Boolean(i.owned_digital),
+      want_physical: Boolean(i.want_physical),
       created_at: i.created_at,
     }));
   } catch (err) {
@@ -386,6 +429,43 @@ onMounted(() => {
 .stat-pendiente .stat-value { color: var(--color-accent-amber); }
 .stat-abandonado .stat-value { color: var(--color-accent-rose); }
 .stat-prestado .stat-value { color: var(--color-accent-secondary); }
+
+.format-stats-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-bottom: 1.5rem;
+}
+
+.format-stat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.95rem;
+  border-radius: 9999px;
+  background: var(--color-bg-card);
+  border: 1px solid var(--color-border);
+  color: var(--color-text-secondary);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font-family: var(--font-family-base);
+}
+
+.format-stat-pill:hover {
+  transform: translateY(-1px);
+  color: var(--color-text-primary);
+}
+
+.format-stat-physical:hover { border-color: rgba(16, 185, 129, 0.6); }
+.format-stat-physical strong { color: #34d399; }
+
+.format-stat-digital:hover { border-color: rgba(59, 130, 246, 0.6); }
+.format-stat-digital strong { color: #60a5fa; }
+
+.format-stat-want:hover { border-color: rgba(245, 158, 11, 0.6); }
+.format-stat-want strong { color: #fbbf24; }
 
 .metrics-row {
   display: grid;

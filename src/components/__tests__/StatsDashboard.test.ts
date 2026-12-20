@@ -135,4 +135,16 @@ describe('StatsDashboard.vue', () => {
 
     expect(wrapper.emitted('select-status')).toEqual([['all'], ['Pendiente']]);
   });
+
+  it('emits select-format when clicking format quick stat pills', async () => {
+    const wrapper = mount(StatsDashboard);
+
+    await wrapper.vm.$nextTick();
+    await wrapper.vm.$nextTick();
+
+    await wrapper.find('.format-stat-physical').trigger('click');
+    await wrapper.find('.format-stat-want').trigger('click');
+
+    expect(wrapper.emitted('select-format')).toEqual([['physical'], ['want_physical']]);
+  });
 });

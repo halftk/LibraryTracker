@@ -38,7 +38,11 @@
     <!-- Sección Videojuegos -->
     <template v-if="activeTab === 'games'">
       <section class="section">
-        <StatsDashboard ref="statsRef" @select-status="handleGameStatusSelect" />
+        <StatsDashboard
+          ref="statsRef"
+          @select-status="handleGameStatusSelect"
+          @select-format="handleGameFormatSelect"
+        />
       </section>
 
       <div class="divider"></div>
@@ -103,6 +107,11 @@ const booksSectionRef = ref<HTMLElement | null>(null);
 
 function handleGameStatusSelect(status: string) {
   gridRef.value?.setStatusFilter(status);
+  gamesSectionRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function handleGameFormatSelect(format: 'physical' | 'digital' | 'want_physical') {
+  gridRef.value?.setFormatFilter(format);
   gamesSectionRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 

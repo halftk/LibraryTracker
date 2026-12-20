@@ -49,6 +49,9 @@ export interface BackupItem {
   rating: number | null;
   notes: string | null;
   lent_to: string | null;
+  owned_physical?: boolean;
+  owned_digital?: boolean;
+  want_physical?: boolean;
 }
 
 export interface BookBackupItem {
@@ -71,6 +74,9 @@ export interface BookBackupItem {
   rating: number | null;
   notes: string | null;
   lent_to: string | null;
+  owned_physical?: boolean;
+  owned_digital?: boolean;
+  want_physical?: boolean;
 }
 
 export interface DiffSummary {
@@ -123,6 +129,9 @@ export async function createBackupPayload(
     rating: item.rating ?? null,
     notes: item.notes || null,
     lent_to: item.lent_to || null,
+    owned_physical: Boolean(item.owned_physical),
+    owned_digital: Boolean(item.owned_digital),
+    want_physical: Boolean(item.want_physical),
   }));
 
   const books: BookBackupItem[] = bookItems.map((b) => ({
@@ -268,7 +277,10 @@ export function calculateBackupDiff(
         existing.notes !== bItem.notes ||
         existing.start_date !== bItem.start_date ||
         existing.finish_date !== bItem.finish_date ||
-        existing.lent_to !== bItem.lent_to;
+        existing.lent_to !== bItem.lent_to ||
+        Boolean(existing.owned_physical) !== Boolean(bItem.owned_physical) ||
+        Boolean(existing.owned_digital) !== Boolean(bItem.owned_digital) ||
+        Boolean(existing.want_physical) !== Boolean(bItem.want_physical);
 
       if (hasChanges) {
         toUpdate.push({ backupItem: bItem, existingId: existing.id });
@@ -300,6 +312,9 @@ function backupItemToDBItem(bItem: BackupItem, existingId?: string, createdAt?: 
     rating: bItem.rating ?? null,
     notes: bItem.notes || null,
     lent_to: bItem.lent_to || null,
+    owned_physical: Boolean(bItem.owned_physical),
+    owned_digital: Boolean(bItem.owned_digital),
+    want_physical: bItem.owned_physical ? false : Boolean(bItem.want_physical),
     created_at: createdAt || now,
     updated_at: now,
     game: {

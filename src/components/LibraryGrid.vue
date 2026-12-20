@@ -38,6 +38,15 @@
           <option value="campaign">📖 Campaña Co-Op</option>
         </select>
 
+        <select v-model="selectedFormat" class="input-field filter-select-mobile filter-format-mobile">
+          <option value="all">💿 Formato (Todos)</option>
+          <option value="physical">💿 Físico</option>
+          <option value="digital">☁️ Digital</option>
+          <option value="both">💿☁️ Físico y Digital</option>
+          <option value="want_physical">🛒 Quiero en físico</option>
+          <option value="none">❓ Sin formato</option>
+        </select>
+
         <select v-model="sortBy" class="input-field filter-select-mobile">
           <option value="recent">⚡ Predeterminado</option>
           <option value="finish_date">🏁 Compleción</option>
@@ -87,6 +96,16 @@
           <option value="offline">🛋️ Co-Op Local</option>
           <option value="online">🌐 Co-Op Online</option>
           <option value="campaign">📖 Campaña Co-Op</option>
+        </select>
+
+        <!-- Selector de Formato / Colección -->
+        <select v-model="selectedFormat" class="input-field filter-select filter-format">
+          <option value="all">💿 Formato (Todos)</option>
+          <option value="physical">💿 Físico</option>
+          <option value="digital">☁️ Digital</option>
+          <option value="both">💿☁️ Físico y Digital</option>
+          <option value="want_physical">🛒 Quiero en físico</option>
+          <option value="none">❓ Sin formato</option>
         </select>
 
         <!-- Selector de Criterio de Ordenación -->
@@ -271,8 +290,15 @@
             </span>
           </div>
 
-          <!-- Lent to badge -->
-          <div v-if="item.status === 'Prestado' && item.lent_to" class="lent-info">
+          <!-- Format & Wishlist Badges -->
+          <div v-if="item.owned_physical || item.owned_digital || item.want_physical" class="format-badges">
+            <span v-if="item.owned_physical" class="format-badge format-badge-physical" title="Tienes copia física">💿 Físico</span>
+            <span v-if="item.owned_digital" class="format-badge format-badge-digital" title="Tienes copia digital">☁️ Digital</span>
+            <span v-if="item.want_physical && !item.owned_physical" class="format-badge format-badge-want" title="Quieres comprarlo en formato físico">🛒 Quiero en físico</span>
+          </div>
+
+          <!-- Lent to badge (independiente del estado de progreso) -->
+          <div v-if="item.lent_to" class="lent-info" :title="`Prestado a ${item.lent_to}`">
             🤝 {{ item.lent_to }}
           </div>
         </div>
@@ -374,6 +400,9 @@ interface LibraryItem {
   rating: number | null;
   lent_to: string | null;
   notes: string | null;
+  owned_physical?: boolean;
+  owned_digital?: boolean;
+  want_physical?: boolean;
   created_at: string;
 }
 
@@ -384,6 +413,7 @@ const activeFilter = ref('all');
 const localSearch = ref('');
 const selectedYear = ref<string>('all');
 const selectedCoop = ref<'all' | 'any' | 'offline' | 'online' | 'campaign'>('all');
+const selectedFormat = ref<'all' | 'physical' | 'digital' | 'both' | 'want_physical' | 'none'>('all');
 const sortBy = ref('recent');
 const sortOrder = ref<'asc' | 'desc'>('desc');
 const loading = ref(true);
@@ -464,8 +494,13 @@ function statusIcon(status: string): string {
   return map[status] || '';
 }
 
+function isItemLent(item: LibraryItem): boolean {
+  return Boolean(item.lent_to && item.lent_to.trim()) || item.status === 'Prestado';
+}
+
 function getCountForStatus(status: string): number {
   if (status === 'all') return items.value.length;
+  if (status === 'Prestado') return items.value.filter(isItemLent).length;
   return items.value.filter(i => i.status === status).length;
 }
 
@@ -528,8 +563,10 @@ const availableYears = computed(() => {
 const filteredItems = computed(() => {
   let result = [...items.value];
 
-  // Filter by status
-  if (activeFilter.value !== 'all') {
+  // Filter by status (Prestado incluye cualquier juego con lent_to relleno)
+  if (activeFilter.value === 'Prestado') {
+    result = result.filter(isItemLent);
+  } else if (activeFilter.value !== 'all') {
     result = result.filter(i => i.status === activeFilter.value);
   }
 
@@ -546,6 +583,26 @@ const filteredItems = computed(() => {
   // Filter by co-op mode
   if (selectedCoop.value !== 'all') {
     result = result.filter(i => matchesCoopFilter(i.game.coop_modes));
+  }
+
+  // Filter by format / collection
+  if (selectedFormat.value !== 'all') {
+    result = result.filter(i => {
+      switch (selectedFormat.value) {
+        case 'physical':
+          return Boolean(i.owned_physical);
+        case 'digital':
+          return Boolean(i.owned_digital);
+        case 'both':
+          return Boolean(i.owned_physical && i.owned_digital);
+        case 'want_physical':
+          return Boolean(i.want_physical && !i.owned_physical);
+        case 'none':
+          return !i.owned_physical && !i.owned_digital;
+        default:
+          return true;
+      }
+    });
   }
 
   // Filter by local search
@@ -614,7 +671,7 @@ const hasMore = computed(() => {
 });
 
 // Reset visible count when filters or search change
-watch([activeFilter, localSearch, selectedYear, selectedCoop, sortBy, sortOrder], () => {
+watch([activeFilter, localSearch, selectedYear, selectedCoop, selectedFormat, sortBy, sortOrder], () => {
   visibleCount.value = BATCH_SIZE;
 });
 
@@ -744,6 +801,9 @@ async function loadItems() {
       rating: i.rating,
       lent_to: i.lent_to,
       notes: i.notes,
+      owned_physical: Boolean(i.owned_physical),
+      owned_digital: Boolean(i.owned_digital),
+      want_physical: Boolean(i.want_physical),
       created_at: i.created_at,
     }));
   } catch (err) {
@@ -810,6 +870,9 @@ function formatRawItemToLibraryItem(rawItem: any): LibraryItem {
     rating: rawItem.rating,
     lent_to: rawItem.lent_to,
     notes: rawItem.notes,
+    owned_physical: Boolean(rawItem.owned_physical),
+    owned_digital: Boolean(rawItem.owned_digital),
+    want_physical: Boolean(rawItem.want_physical),
     created_at: rawItem.created_at || new Date().toISOString(),
   };
 }
@@ -913,7 +976,11 @@ function setStatusFilter(status: string) {
   activeFilter.value = status;
 }
 
-defineExpose({ refresh, setStatusFilter });
+function setFormatFilter(format: 'all' | 'physical' | 'digital' | 'both' | 'want_physical' | 'none') {
+  selectedFormat.value = format;
+}
+
+defineExpose({ refresh, setStatusFilter, setFormatFilter });
 
 onMounted(() => {
   loadItems();
@@ -1623,6 +1690,44 @@ onUnmounted(() => {
 .btn-sync-coop:disabled {
   opacity: 0.6;
   cursor: wait;
+}
+
+/* Format & Wishlist Badges */
+.format-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.35rem;
+}
+
+.format-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  font-size: 0.625rem;
+  font-weight: 600;
+  padding: 0.15rem 0.45rem;
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  line-height: 1.2;
+}
+
+.format-badge-physical {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(16, 185, 129, 0.35);
+  color: #34d399;
+}
+
+.format-badge-digital {
+  background: rgba(59, 130, 246, 0.14);
+  border-color: rgba(59, 130, 246, 0.35);
+  color: #60a5fa;
+}
+
+.format-badge-want {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(245, 158, 11, 0.4);
+  color: #fbbf24;
 }
 
 </style>

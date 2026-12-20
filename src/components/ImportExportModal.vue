@@ -1301,17 +1301,29 @@ async function exportCSV() {
   exporting.value = 'csv';
   try {
     const items = await getLibraryItems();
-    const header = 'Titulo;Plataforma;Estado;Fecha Inicio;Fecha Fin;Puntuacion;Horas;Notas';
-    const rows = items.map(i => [
-      csvEscape(i.game?.title),
-      csvEscape(i.platform),
-      csvEscape(i.status),
-      csvEscape(i.start_date),
-      csvEscape(i.finish_date),
-      csvEscape(i.rating),
-      csvEscape(i.playtime_hours),
-      csvEscape(i.notes),
-    ].join(';'));
+    const header = 'Titulo;Plataforma;Estado;Formato;Quiero Fisico;Prestado a;Fecha Inicio;Fecha Fin;Puntuacion;Horas;Notas';
+    const rows = items.map(i => {
+      const formatLabel = i.owned_physical && i.owned_digital
+        ? 'Físico + Digital'
+        : i.owned_physical
+          ? 'Físico'
+          : i.owned_digital
+            ? 'Digital'
+            : '';
+      return [
+        csvEscape(i.game?.title),
+        csvEscape(i.platform),
+        csvEscape(i.status),
+        csvEscape(formatLabel),
+        csvEscape(i.want_physical && !i.owned_physical ? 'Sí' : ''),
+        csvEscape(i.lent_to),
+        csvEscape(i.start_date),
+        csvEscape(i.finish_date),
+        csvEscape(i.rating),
+        csvEscape(i.playtime_hours),
+        csvEscape(i.notes),
+      ].join(';');
+    });
     const csv = [header, ...rows].join('\r\n');
     downloadBlob('\uFEFF' + csv, `librarytracker-${today()}.csv`, 'text/csv;charset=utf-8');
   } finally {

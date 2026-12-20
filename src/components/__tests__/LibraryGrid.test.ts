@@ -470,6 +470,92 @@ describe('LibraryGrid.vue', () => {
 
     fetchSpy.mockRestore();
   });
+
+  it('filters by physical/digital/want_physical formats and supports independent lending', async () => {
+    const formatItems = [
+      {
+        id: 'fmt-both-lent',
+        game: {
+          igdb_id: 401,
+          title: 'Zelda Tears of the Kingdom',
+          cover_url: null,
+          release_year: 2023,
+          genres: ['Adventure'],
+          developers: ['Nintendo'],
+          steam_appid: null,
+        },
+        platform: 'Nintendo Switch',
+        status: 'En curso',
+        start_date: null,
+        finish_date: null,
+        playtime_hours: 40,
+        rating: 5,
+        lent_to: 'Alicia',
+        notes: null,
+        owned_physical: true,
+        owned_digital: true,
+        want_physical: false,
+        created_at: '2024-01-01T00:00:00Z',
+      },
+      {
+        id: 'fmt-digital-want',
+        game: {
+          igdb_id: 402,
+          title: 'Hollow Knight',
+          cover_url: null,
+          release_year: 2017,
+          genres: ['Indie'],
+          developers: ['Team Cherry'],
+          steam_appid: null,
+        },
+        platform: 'PC',
+        status: 'Jugado',
+        start_date: null,
+        finish_date: '2024-02-01',
+        playtime_hours: 40,
+        rating: 5,
+        lent_to: null,
+        notes: null,
+        owned_physical: false,
+        owned_digital: true,
+        want_physical: true,
+        created_at: '2024-02-01T00:00:00Z',
+      },
+    ];
+    localStorage.setItem('libraryItems', JSON.stringify(formatItems));
+
+    const wrapper = mountGrid();
+    await flushPromises();
+
+    // Verify badges and independent lent_to display on En curso game
+    expect(wrapper.text()).toContain('💿 Físico');
+    expect(wrapper.text()).toContain('☁️ Digital');
+    expect(wrapper.text()).toContain('🛒 Quiero en físico');
+    expect(wrapper.text()).toContain('🤝 Alicia');
+
+    // Filter by Prestados tab -> includes the En curso game lent to Alicia
+    const prestadosTab = wrapper.findAll('.filter-tab').find(t => t.text().includes('Prestados'));
+    await prestadosTab!.trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Zelda Tears of the Kingdom');
+    expect(wrapper.text()).not.toContain('Hollow Knight');
+
+    // Reset to Todos and filter by format
+    const todosTab = wrapper.findAll('.filter-tab').find(t => t.text().includes('Todos'));
+    await todosTab!.trigger('click');
+    await flushPromises();
+
+    const formatSelect = wrapper.find('.filter-format');
+    await formatSelect.setValue('both');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Zelda Tears of the Kingdom');
+    expect(wrapper.text()).not.toContain('Hollow Knight');
+
+    await formatSelect.setValue('want_physical');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Hollow Knight');
+    expect(wrapper.text()).not.toContain('Zelda Tears of the Kingdom');
+  });
 });
 
 
