@@ -435,6 +435,41 @@ describe('LibraryGrid.vue', () => {
     expect(wrapper.text()).toContain('Elden Ring');
     expect(wrapper.text()).not.toContain('The Legend of Zelda: Breath of the Wild');
   });
+
+  it('auto-enriches missing co-op metadata from IGDB when filtering by co-op on legacy libraries', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        coopModes: {
+          '102': {
+            offlinecoop: false,
+            offlinecoopmax: 0,
+            onlinecoop: true,
+            onlinecoopmax: 4,
+            campaigncoop: true,
+          },
+          '101': null,
+        },
+      }),
+    } as Response);
+
+    const wrapper = mountGrid();
+    await flushPromises();
+
+    const coopSelect = wrapper.find('.filter-coop');
+    await coopSelect.setValue('online');
+    await flushPromises();
+
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/igdb/coop-batch',
+      expect.objectContaining({ method: 'POST' })
+    );
+    expect(wrapper.text()).toContain('Elden Ring');
+    expect(wrapper.text()).toContain('Co-Op Online (4)');
+    expect(wrapper.text()).not.toContain('The Legend of Zelda: Breath of the Wild');
+
+    fetchSpy.mockRestore();
+  });
 });
 
 

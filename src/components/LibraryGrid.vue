@@ -312,9 +312,16 @@
 
     <!-- Empty State -->
     <div v-if="filteredItems.length === 0 && !loading" class="empty-state">
-      <span style="font-size: 3rem;">📚</span>
-      <h3>No se encontraron juegos</h3>
-      <p v-if="selectedCoop !== 'all'">No tienes juegos que coincidan con el filtro cooperativo seleccionado.</p>
+      <span style="font-size: 3rem;">{{ syncingCoop ? '⏳' : '📚' }}</span>
+      <h3 v-if="syncingCoop">Obteniendo datos cooperativos desde IGDB...</h3>
+      <h3 v-else>No se encontraron juegos</h3>
+      <p v-if="syncingCoop">Esto solo ocurre una vez para actualizar los juegos importados previamente.</p>
+      <template v-else-if="selectedCoop !== 'all'">
+        <p>No tienes juegos que coincidan con el filtro cooperativo seleccionado.</p>
+        <button class="btn-sync-coop" @click="enrichCoopModesFromIGDB(true)" :disabled="syncingCoop">
+          🔄 Actualizar datos Co-Op desde IGDB
+        </button>
+      </template>
       <p v-else-if="selectedYear !== 'all' && activeFilter !== 'all'">No tienes juegos en estado "{{ activeFilter }}" para el año {{ selectedYear }}.</p>
       <p v-else-if="selectedYear !== 'all'">No tienes juegos registrados para el año {{ selectedYear }}.</p>
       <p v-else-if="activeFilter !== 'all'">No tienes juegos con estado "{{ activeFilter }}".</p>
@@ -342,7 +349,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
-import { getLibraryItems, deleteLibraryItem, type CoopModes } from '../lib/localDb';
+import { getLibraryItems, deleteLibraryItem, bulkPutLibraryItems, type CoopModes, type DBLibraryItem } from '../lib/localDb';
 import { triggerAutoDriveBackupIfEnabled } from '../lib/googleDrive';
 import { formatPlatformLabel } from '../lib/platforms';
 import AddGameModal from './AddGameModal.vue';
@@ -380,6 +387,8 @@ const selectedCoop = ref<'all' | 'any' | 'offline' | 'online' | 'campaign'>('all
 const sortBy = ref('recent');
 const sortOrder = ref<'asc' | 'desc'>('desc');
 const loading = ref(true);
+const syncingCoop = ref(false);
+const coopSyncedThisSession = ref(false);
 const editingItem = ref<any>(null);
 
 // Pagination / Infinite Scroll state
@@ -608,6 +617,84 @@ const hasMore = computed(() => {
 watch([activeFilter, localSearch, selectedYear, selectedCoop, sortBy, sortOrder], () => {
   visibleCount.value = BATCH_SIZE;
 });
+
+// Si el usuario filtra por Co-Op y ningún juego de la biblioteca tiene datos Co-Op aún
+// (p. ej. biblioteca importada de un backup antiguo), enriquecer automáticamente desde IGDB.
+watch(selectedCoop, (val) => {
+  if (val !== 'all' && !coopSyncedThisSession.value && items.value.length > 0) {
+    const anyCoopPresent = items.value.some((i) => hasAnyCoop(i.game.coop_modes));
+    if (!anyCoopPresent) {
+      enrichCoopModesFromIGDB(false);
+    }
+  }
+});
+
+async function enrichCoopModesFromIGDB(force = false) {
+  if (syncingCoop.value || items.value.length === 0) return;
+  if (!force && coopSyncedThisSession.value) return;
+
+  syncingCoop.value = true;
+  coopSyncedThisSession.value = true;
+  try {
+    const ids = Array.from(new Set(items.value.map((i) => i.game.igdb_id).filter(Boolean)));
+    if (ids.length === 0) return;
+
+    const res = await fetch('/api/igdb/coop-batch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids }),
+    });
+    if (!res.ok) throw new Error('Failed to fetch co-op metadata');
+
+    const data = await res.json();
+    const coopMap: Record<string, CoopModes | null> = data?.coopModes || {};
+
+    let updatedAny = false;
+    const dbItems = await getLibraryItems();
+    const toPersist: DBLibraryItem[] = [];
+
+    for (const dbItem of dbItems) {
+      const gameId = dbItem.game?.id ?? dbItem.game_id;
+      const key = String(gameId);
+      if (Object.prototype.hasOwnProperty.call(coopMap, key)) {
+        const newCoop = coopMap[key] ?? null;
+        if (dbItem.game) {
+          dbItem.game.coop_modes = newCoop;
+          toPersist.push(dbItem);
+          updatedAny = true;
+        }
+      }
+    }
+
+    if (toPersist.length > 0) {
+      await bulkPutLibraryItems(toPersist);
+    }
+
+    // Actualizar estado reactivo en memoria
+    items.value = items.value.map((item) => {
+      const key = String(item.game.igdb_id);
+      if (Object.prototype.hasOwnProperty.call(coopMap, key)) {
+        return {
+          ...item,
+          game: {
+            ...item.game,
+            coop_modes: coopMap[key] ?? null,
+          },
+        };
+      }
+      return item;
+    });
+
+    if (updatedAny) {
+      triggerAutoDriveBackupIfEnabled().catch(() => {});
+    }
+  } catch (err) {
+    console.error('Error enriching co-op metadata:', err);
+    coopSyncedThisSession.value = false;
+  } finally {
+    syncingCoop.value = false;
+  }
+}
 
 function loadMore() {
   if (hasMore.value) {
@@ -1512,6 +1599,30 @@ onUnmounted(() => {
   background: rgba(245, 158, 11, 0.15);
   border-color: rgba(245, 158, 11, 0.35);
   color: #fbbf24;
+}
+
+.btn-sync-coop {
+  margin-top: 1rem;
+  padding: 0.55rem 1.1rem;
+  border-radius: 10px;
+  border: 1px solid rgba(6, 182, 212, 0.4);
+  background: rgba(6, 182, 212, 0.12);
+  color: var(--color-accent-cyan);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font-family: var(--font-family-base);
+}
+
+.btn-sync-coop:hover:not(:disabled) {
+  background: rgba(6, 182, 212, 0.22);
+  transform: translateY(-1px);
+}
+
+.btn-sync-coop:disabled {
+  opacity: 0.6;
+  cursor: wait;
 }
 
 </style>

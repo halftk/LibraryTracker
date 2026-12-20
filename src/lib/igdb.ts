@@ -215,3 +215,32 @@ export async function getGameById(id: number, lang: 'es' | 'en' = 'es'): Promise
   const results = (await igdbRequest('games', body)) as IGDBGame[];
   return results.length > 0 ? formatGame(results[0], lang) : null;
 }
+
+/**
+ * Obtiene en bloque los modos cooperativos (multiplayer_modes) para una lista de IDs de IGDB.
+ * Útil para enriquecer bibliotecas importadas previamente sin metadatos de Co-Op.
+ */
+export async function getCoopModesByIds(ids: number[]): Promise<Record<number, CoopModes | null>> {
+  const uniqueIds = Array.from(new Set(ids.filter((id) => Number.isInteger(id) && id > 0)));
+  const result: Record<number, CoopModes | null> = {};
+  if (uniqueIds.length === 0) return result;
+
+  const CHUNK_SIZE = 200;
+  for (let i = 0; i < uniqueIds.length; i += CHUNK_SIZE) {
+    const chunk = uniqueIds.slice(i, i + CHUNK_SIZE);
+    const body = `
+      fields id,
+             multiplayer_modes.offlinecoop, multiplayer_modes.offlinecoopmax,
+             multiplayer_modes.onlinecoop, multiplayer_modes.onlinecoopmax,
+             multiplayer_modes.campaigncoop;
+      where id = (${chunk.join(',')});
+      limit ${chunk.length};
+    `;
+    const games = (await igdbRequest('games', body)) as Pick<IGDBGame, 'id' | 'multiplayer_modes'>[];
+    for (const g of games) {
+      result[g.id] = formatCoopModes(g.multiplayer_modes);
+    }
+  }
+
+  return result;
+}
