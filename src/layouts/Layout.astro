@@ -8,6 +8,12 @@ interface Props {
 }
 
 const { title = 'LibraryTracker', description = 'Gestiona tu biblioteca de videojuegos' } = Astro.props;
+const googleClientId =
+  process.env.GOOGLE_CLIENT_ID ||
+  process.env.PUBLIC_GOOGLE_CLIENT_ID ||
+  import.meta.env.GOOGLE_CLIENT_ID ||
+  import.meta.env.PUBLIC_GOOGLE_CLIENT_ID ||
+  '';
 ---
  
 <!doctype html>
@@ -25,6 +31,11 @@ const { title = 'LibraryTracker', description = 'Gestiona tu biblioteca de video
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="LibraryTracker" />
+
+    <script is:inline define:vars={{ googleClientId }}>
+      window.__GOOGLE_CLIENT_ID = googleClientId || '';
+    </script>
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
 
     <script is:inline>
       // Capturar beforeinstallprompt cuanto antes (antes de que monte Vue)

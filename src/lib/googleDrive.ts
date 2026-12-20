@@ -134,10 +134,12 @@ let cachedGoogleClientId: string | null = null;
 let gisScriptPromise: Promise<void> | null = null;
 
 function getSyncGoogleClientId(clientId?: string): string {
+  const winClientId = typeof window !== 'undefined' ? (window as any).__GOOGLE_CLIENT_ID : '';
   return (
     clientId ||
     getCustomClientId() ||
     cachedGoogleClientId ||
+    winClientId ||
     import.meta.env.GOOGLE_CLIENT_ID ||
     import.meta.env.PUBLIC_GOOGLE_CLIENT_ID ||
     ''
